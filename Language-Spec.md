@@ -1,9 +1,21 @@
 # Gloin Language Spec
 
 This document defines the intended language, including future designs. The
-[versioned 0.0.1 language guide](https://github.com/kubabialy/gloinc/blob/master/docs/site/0.0.1/index.html) is the release
-boundary. [README.md](https://github.com/kubabialy/gloinc/blob/master/README.md) records measured implementation status;
-[SPEC-TODO.md](https://github.com/kubabialy/gloinc/wiki/Implementation-Checklist) tracks implementation and verification.
+[versioned 0.0.2 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html) is the current release
+boundary. The [0.0.1 guide](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/site/0.0.1/index.html) remains available for the original CLI.
+[README.md](https://github.com/kubabialy/gloinc/blob/master/README.md) records measured implementation status;
+[Implementation-Checklist](https://github.com/kubabialy/gloinc/wiki/Implementation-Checklist) tracks implementation and verification.
+
+## Version 0.0.2 release profile
+
+Version 0.0.2 preserves the 0.0.1 language and standard library on Apple Silicon
+macOS. The CLI builds a standalone executable by default: `gloinc FILE` writes
+`a.out` in the current directory, while `gloinc -o PATH FILE` names the output.
+Use `gloinc --jit FILE` or its `--run` alias for immediate in-process execution.
+`--emit-exe` remains an explicit executable mode; `--emit-object -o PATH` writes
+an object. Linux is planned for 0.1.0. Windows support is not planned, though
+contributions are welcome. The versioned guide gives runnable examples and the
+precise 0.0.2 feature boundary.
 
 ## Version 0.0.1 release profile
 

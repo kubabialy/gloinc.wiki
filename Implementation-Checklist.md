@@ -4,6 +4,8 @@ This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gl
 
 **Next item: SPEC-031.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). Completed items have verification evidence in the completion log.
 
+[Gloin 0.0.2](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2) keeps that feature boundary and makes native executable output the default CLI mode. The 0.0.1 release and its JIT-default interface remain available. See the 0.0.2 evidence at the end of this checklist.
+
 The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core on Apple Silicon macOS; subsequent completed work expands version 0.0.1 through SPEC-030h and includes SPEC-045 native output. SPEC-021 is the original executable acceptance milestone; SPEC-046 completed the packaging/release gate. SPEC-031 through SPEC-044 and SPEC-013b remain deferred, with unsupported-feature diagnostics required in the core.
 
 ## How to use this checklist
@@ -2329,3 +2331,31 @@ The archive contains the compiler, runtime, standard modules, examples, and
 versioned HTML guide. The language specification and implementation checklist
 are maintained in this wiki. Apple Silicon macOS is the only supported 0.0.1
 host/target; Linux is planned for 0.1.0 and Windows is not planned.
+
+
+### Published 0.0.2 patch release evidence
+
+Version 0.0.2 preserves the completed 0.0.1 language and standard-library
+scope. `gloinc FILE` now builds a standalone `a.out`, `gloinc -o PATH FILE`
+names the executable, and `gloinc --jit FILE` or `--run` executes in process.
+The [versioned 0.0.2 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html)
+explains the complete supported surface, including the distinction between
+`&*p` as an expression and `&*T` as a type.
+
+Squash commit [`217bac61c8a4ca9ff2cdac4748e76a026bb5aa2c`](https://github.com/kubabialy/gloinc/commit/217bac61c8a4ca9ff2cdac4748e76a026bb5aa2c)
+is tagged `v0.0.2` and published as the
+[Gloin 0.0.2 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2).
+[Hosted macOS 15 arm64 CI run 36001344057](https://github.com/kubabialy/gloinc/actions/runs/36001344057)
+passed fresh builds with tests on and off, 820/820 Release core tests,
+820/820 ASan/UBSan core tests, and 443/443 installed and relocated package
+tests each. Serial and parallel full suites each passed 863/867, retaining
+exactly the four documented deferred concurrency failures and no unexpected
+failures or skips. The uploaded JUnit reports passed the exact-failure audit.
+
+The published `gloinc-0.0.2-macos-arm64.tar.gz` came from that master CI run.
+Its SHA-256 is `9874558146b35abb4f1c03a221c2f57c744274d4a077cd9ccaa6d3e06719d1e8`.
+The archive includes the compiler, standard modules, runtime, examples, and
+both immutable HTML guide versions; the specification and checklist remain in
+this wiki. Apple Silicon macOS is the only supported 0.0.2 host/target. Linux
+is planned for 0.1.0; Windows support is not planned, though contributions
+are welcome.
