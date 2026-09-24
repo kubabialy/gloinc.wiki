@@ -1626,6 +1626,28 @@ initialization, assignment, fields, arguments, and returns. `&*p` explicitly
 creates a reference from a raw pointer after checking it is non-null; lifetime
 validity remains the programmer's responsibility.
 
+The spelling `&*` has two roles that depend on context. In a type annotation,
+`&*T` means a **non-null reference to a nullable `*T` value**. It is useful for
+passing a pointer variable that a function may rebind; it is not a nullable
+reference. In an expression, `&*p` takes a **non-null reference to the resource
+behind pointer `p`**, after a runtime null check. There is no nullable reference
+type: use `*T` for an optional address. For example:
+
+```gloin
+def set_slot(slot: &*i32, value: *i32) -> void { *slot = value; }
+def use_value(value: &i32) -> i32 { return *value; }
+def main() -> i32 {
+    def mut answer: i32 = 42;
+    def mut pointer: *i32 = null;
+    set_slot(&pointer, &answer);
+    if pointer == null { return 1; }
+    return use_value(&*pointer);
+}
+```
+
+Here `&pointer` refers to the pointer variable, while `&*pointer` refers to the
+integer it points at. Neither operation extends the integer's lifetime.
+
 `null` needs a contextual nullable pointer type, including in arguments, returns,
 fields, assignments, or comparisons. It cannot initialize a reference and is not
 an integer zero. Pointers support `==`/`!=` on identical pointee types, ignoring
