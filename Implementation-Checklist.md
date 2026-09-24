@@ -2,9 +2,9 @@
 
 This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gloinc/wiki/Language-Spec), based on the architecture audit of `mlir` at `8e25383` on 2026-09-07. Work through the numbered items in order. Each item has a stable ID so we can discuss, implement, and verify it separately.
 
-**Next item: SPEC-046 (0.0.1 release verification).** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, and SPEC-045 are implemented. SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-031 follows the release gate. Completed items have verification evidence in the completion log.
+**Next item: SPEC-031.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). Completed items have verification evidence in the completion log.
 
-The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core on Apple Silicon macOS; subsequent completed work expands version 0.0.1 through SPEC-030h and includes SPEC-045 native output. SPEC-021 is the original executable acceptance milestone; SPEC-046 remains the packaging/release gate. SPEC-031 through SPEC-044 and SPEC-013b remain deferred, with unsupported-feature diagnostics required in the core.
+The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core on Apple Silicon macOS; subsequent completed work expands version 0.0.1 through SPEC-030h and includes SPEC-045 native output. SPEC-021 is the original executable acceptance milestone; SPEC-046 completed the packaging/release gate. SPEC-031 through SPEC-044 and SPEC-013b remain deferred, with unsupported-feature diagnostics required in the core.
 
 ## How to use this checklist
 
@@ -322,11 +322,11 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   **Done when:** the selected native targets compile and run fixture programs without the JIT, with results matching the reference execution mode.
   **Implemented:** `--emit-object -o PATH` and `--emit-exe -o PATH` use verified LLVM-dialect lowering, LLVM IR export, the host target machine, Mach-O arm64 emission, and static runtime linkage through pinned clang++. Native entry binds process arguments and retains `main() -> i32` exit semantics. Output replaces the destination only after success. 0.0.1 supports Apple Silicon macOS only; cross-compilation and other hosts receive diagnostics.
 
-- [ ] **SPEC-046 — Verify specification coverage and prepare the release.**
+- [x] **SPEC-046 — Verify specification coverage and prepare the release.**
   Turn normative spec examples into complete executable or expected-error fixtures. Clearly identify conceptual examples and external dependencies. Finish installation/packaging, version/help information, platform setup instructions, and a feature matrix linked to acceptance tests.
   **Done when:** a fresh checkout can build/test/install by following the README; all tests required by the chosen release scope pass; every advertised feature has end-to-end evidence; remaining unsupported features are documented and rejected. Record serial/parallel results and applicable runtime sanitizer checks. No temporary audit patch, cached old binary, or machine-specific path is required.
   **0.0.1 scope:** publish after SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and this release gate are verified on Apple Silicon macOS. SPEC-013b and other deferred tasks need not be complete, but their unsupported behavior must be diagnosed. Report targeted core acceptance separately from the unfiltered suite, retaining every unresolved failure and its task ID.
-  **Local verification:** the Release and ASan/UBSan Debug builds pass 424 core checks; installed and extracted packages each pass 141 CLI/source cases. Version 0.0.1, installation, CPack archive/checksum generation, dependencies, usage, and the acceptance matrix are documented. Full Release runs retain 463/470 passes and the same seven deferred-feature failures. Fresh-checkout hosted release checks are pending before completing this gate.
+  **Final verification:** [release commit `13f9332`](https://github.com/kubabialy/gloinc/commit/13f93321da68d558b8adda463025ee9946a594e2) passed [fresh macOS CI](https://github.com/kubabialy/gloinc/actions/runs/35992730214): Release and ASan/UBSan core checks 820/820 each, installed and relocated packages 443/443 each, and serial/parallel full suites 863/867 each with exactly four documented deferred concurrency failures and no skipped or unexpected failures. The [0.0.1 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1) contains the tested macOS arm64 archive and SHA-256 checksum.
 
 ### Deferred numeric extension
 
@@ -2303,5 +2303,29 @@ source instructions, exact versions, and runtime limitations are documented in
 CI now repeats the Release builds with tests off/on, the 424-case gate,
 installation/extraction checks, a fresh sanitizer build and core run, and both
 unfiltered runs. It retains logs, JUnit, package/checksum, and environment details.
-Fresh-checkout hosted results are pending. No release tag or GitHub Release has
-been created by this preparation task.
+At this preliminary snapshot, fresh-checkout hosted results were pending and no
+release tag or GitHub Release had been created yet.
+
+### Published 0.0.1 release evidence (SPEC-046)
+
+The preceding audit records the earlier scalar-core preparation. The final
+release expands it through SPEC-030h and SPEC-045. Squash commit
+[`13f93321da68d558b8adda463025ee9946a594e2`](https://github.com/kubabialy/gloinc/commit/13f93321da68d558b8adda463025ee9946a594e2)
+is tagged `v0.0.1` and published as the
+[Gloin 0.0.1 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1).
+
+[Hosted macOS 15 arm64 CI run 35992730214](https://github.com/kubabialy/gloinc/actions/runs/35992730214)
+passed fresh Release configurations with tests off and on, 820/820 core tests,
+443/443 installed-package tests, 443/443 relocated-package tests, and 820/820
+ASan/UBSan core tests. Complete serial and parallel suites each had 863/867
+passes, exactly the same four deferred concurrency failures, and no skips.
+The source compiler rejects those deferred features; the failures remain
+visible in the unfiltered suite. The CI artifact includes JUnit reports,
+build logs, package, checksum, environment, and dependency checks.
+
+The released `gloinc-0.0.1-macos-arm64.tar.gz` came from that CI run and has
+SHA-256 `ae34d455cd65a3a80bab9e15da8a22916a927438421ea4895fdff3773394653f`.
+The archive contains the compiler, runtime, standard modules, examples, and
+versioned HTML guide. The language specification and implementation checklist
+are maintained in this wiki. Apple Silicon macOS is the only supported 0.0.1
+host/target; Linux is planned for 0.1.0 and Windows is not planned.
