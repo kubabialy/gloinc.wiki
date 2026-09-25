@@ -15,8 +15,8 @@ Use `gloinc --jit FILE` or its `--run` alias for immediate in-process execution.
 `--emit-exe` remains an explicit executable mode; `--emit-object -o PATH` writes
 an object. Linux is planned for 0.1.0. Windows support is not planned, though
 contributions are welcome. The versioned guide gives runnable examples and the
-precise 0.0.2 feature boundary. Fixed arrays below are development-branch work
-after 0.0.2 and do not change that published release.
+precise 0.0.2 feature boundary. Fixed arrays below belong to the 0.0.3 source
+version and do not change that published release.
 
 ## Version 0.0.1 release profile
 
@@ -739,14 +739,14 @@ tests or turn unimplemented features into expected successes.
 | Arenas | Initialized-value allocation through `@arena` / `arena.GeneralArena` (SPEC-028). |
 | Local modules | SPEC-029: file-relative imports and explicit exports. `#package` imports remain deferred (SPEC-044). |
 | Generic types/functions, enums, `Result` | Deferred (SPEC-031 through SPEC-034); capitalization must not decide grammar. |
-| Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). Development-branch fixed arrays use `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
+| Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). The 0.0.3 source version supports fixed arrays with `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
 | `for ... in ...`, `..`, `break`, `continue` | Deferred (SPEC-036); lex as reserved syntax and diagnose unsupported use. |
 | Endian spellings, custom-width integers, packed layouts | Deferred (SPEC-037 through SPEC-039). |
 | `deferred`, `spawnable`, `run`, `Deferred`, `Spawn`, joins | Deferred contract/runtime (SPEC-040 through SPEC-043). |
 | Implementation-only `spawn` and `await` | Reject for the first release; SPEC-040 decides whether to retain any later compatibility syntax. |
 | Native object/executable emission | Implemented for Apple Silicon macOS in SPEC-045; additional targets remain deferred. |
 
-## Fixed arrays (SPEC-035a; development branch after 0.0.2)
+## Fixed arrays (SPEC-035a; 0.0.3 source version)
 
 The only accepted fixed-array type spelling is `[T; N]`. `T` may be a supported
 scalar, pointer/reference, ordinary struct, or another fixed array; `void` and
