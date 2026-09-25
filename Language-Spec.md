@@ -15,7 +15,8 @@ Use `gloinc --jit FILE` or its `--run` alias for immediate in-process execution.
 `--emit-exe` remains an explicit executable mode; `--emit-object -o PATH` writes
 an object. Linux is planned for 0.1.0. Windows support is not planned, though
 contributions are welcome. The versioned guide gives runnable examples and the
-precise 0.0.2 feature boundary.
+precise 0.0.2 feature boundary. Fixed arrays below are development-branch work
+after 0.0.2 and do not change that published release.
 
 ## Version 0.0.1 release profile
 
@@ -29,7 +30,7 @@ and Intel macOS are outside 0.0.1.
 
 The original SPEC-006 scalar milestone below records the initial scope decision.
 Completed later specifications expanded the 0.0.1 release profile. Sections
-covering generics, arrays, enums, concurrency, packed bitfields, external
+covering generics, slices, enums, concurrency, packed bitfields, external
 packages, and other unchecked tasks remain design proposals.
 
 ## First release contract (SPEC-006)
@@ -738,12 +739,55 @@ tests or turn unimplemented features into expected successes.
 | Arenas | Initialized-value allocation through `@arena` / `arena.GeneralArena` (SPEC-028). |
 | Local modules | SPEC-029: file-relative imports and explicit exports. `#package` imports remain deferred (SPEC-044). |
 | Generic types/functions, enums, `Result` | Deferred (SPEC-031 through SPEC-034); capitalization must not decide grammar. |
-| `[i32; 3]`, `u8[1024]`, array literals, indexing/slicing | Deferred syntax/layout choice (SPEC-035); neither array spelling is approved for the core. |
+| Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). Development-branch fixed arrays use `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
 | `for ... in ...`, `..`, `break`, `continue` | Deferred (SPEC-036); lex as reserved syntax and diagnose unsupported use. |
 | Endian spellings, custom-width integers, packed layouts | Deferred (SPEC-037 through SPEC-039). |
 | `deferred`, `spawnable`, `run`, `Deferred`, `Spawn`, joins | Deferred contract/runtime (SPEC-040 through SPEC-043). |
 | Implementation-only `spawn` and `await` | Reject for the first release; SPEC-040 decides whether to retain any later compatibility syntax. |
 | Native object/executable emission | Implemented for Apple Silicon macOS in SPEC-045; additional targets remain deferred. |
+
+## Fixed arrays (SPEC-035a; development branch after 0.0.2)
+
+The only accepted fixed-array type spelling is `[T; N]`. `T` may be a supported
+scalar, pointer/reference, ordinary struct, or another fixed array; `void` and
+function types are not elements. `N` is a non-negative decimal whole-number
+literal. The current compiler accepts at most 1,048,576 elements per array type
+as an implementation limit. The element type and length are both part of type identity:
+`[i32; 2]` and `[i32; 3]` are distinct. Array storage uses `N` consecutive
+elements in the target's ordinary array layout, including the element's normal
+alignment and padding. A zero-length array contains no elements.
+
+A brace literal needs a contextual array type and exactly `N` elements. Each
+element is checked against `T`, left to right. For example:
+
+```gloin
+def main() -> i32 {
+    def mut values: [i32; 2] = {1, 2};
+    values[0] = 40;
+    return values[0] + values[1];
+}
+```
+
+`{}` initializes `[T; 0]`; nested arrays use nested braces such as
+`def grid: [[i32; 2]; 2] = {{1, 2}, {3, 4}};`. Array values are copied on
+assignment, argument passing, and return. There is no implicit pointer decay.
+The whole array must be initialized before an element is read or written;
+partial element-by-element initialization is not part of this feature.
+
+`array[index]` uses a signed or unsigned integer index, with an untyped integer
+literal resolved as `usize`. The base is evaluated once, then the index once.
+Every access checks `0 <= index < N`; an invalid index traps before memory
+access. Assignment computes and checks the element address before evaluating
+the right-hand side. Indexed assignment needs writable array storage.
+`&array[index]` gives a reference to a live element under the existing manual
+lifetime rules. A pointer to `[T; N]` points to the whole array, not to its
+first element. General pointer arithmetic and indexing through `*T` remain
+unsupported.
+
+The alternate `T[N]` spelling, bracket literals (`[1, 2]`), slices, vectors,
+maps, and variable-length arrays are outside SPEC-035a. Slices and collection
+types will be considered after generics; they do not change this fixed-array
+contract retroactively.
 
 ## Later language design
 

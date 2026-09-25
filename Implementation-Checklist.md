@@ -1,8 +1,8 @@
 # Gloin specification and compiler checklist
 
-This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gloinc/wiki/Language-Spec), based on the architecture audit of `mlir` at `8e25383` on 2026-09-07. Work through the numbered items in order. Each item has a stable ID so we can discuss, implement, and verify it separately.
+This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gloinc/wiki/Language-Spec), based on the architecture audit of `mlir` at `8e25383` on 2026-09-07. Numbered items normally proceed in order; SPEC-035a fixed arrays was completed ahead of generics. Each item has a stable ID so we can discuss, implement, and verify it separately.
 
-**Next item: SPEC-031.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). Completed items have verification evidence in the completion log.
+**Next item: SPEC-031 generics.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-035a fixed arrays are complete on the development branch after 0.0.2; slices and collection types follow generics. Completed items have verification evidence in the completion log.
 
 [Gloin 0.0.2](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2) keeps that feature boundary and makes native executable output the default CLI mode. The 0.0.1 release and its JIT-default interface remain available. See the 0.0.2 evidence at the end of this checklist.
 
@@ -276,8 +276,26 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   **Done when:** success/error variants retain their payloads and can be handled safely; invalid extraction and type combinations follow documented behavior; no success/error representation is assumed implicitly by codegen.
 
 - [ ] **SPEC-035 — Resolve arrays, indexing, and slicing.**
-  Reconcile `[i32; 3]`, `u8[1024]`, and the intended slice behavior; arrays currently appear in tests/examples without a complete spec contract. Define element typing, bounds, mutability, layout, and lifetimes, then implement supported forms or explicitly defer them.
-  **Done when:** supported array/index operations return and update correct elements; invalid sizes/types/indices are handled deliberately; indexing cannot return a null codegen value and crash.
+  Complete the fixed-array subtask, then return to slices after generics. The
+  alternate `u8[1024]` spelling, vectors, and maps are not accepted by this task.
+  **Done when:** both subtasks have their own contracts and acceptance evidence.
+
+- [x] **SPEC-035a — Implement fixed arrays before generics.**
+  Use `[T; N]` and contextual `{...}` initializers. Define exact element count,
+  by-value copies, nested arrays, checked integer indexing, mutable element
+  access, zero-length arrays, target layout, and manual lifetimes for element
+  references. Keep pointer arithmetic and slice syntax deferred.
+  **Done when:** checked JIT and native execution agree for copies, parameters,
+  returns, nested arrays, structs, element references, and indexed writes;
+  invalid types/counts/indices are diagnosed or trapped; the formatter and
+  development guide reflect the accepted spelling. The next release guide
+  includes fixed arrays when they are released.
+  **Verified:** The [development guide](https://github.com/kubabialy/gloinc/blob/master/docs/fixed-arrays.md) and [acceptance program](https://github.com/kubabialy/gloinc/blob/master/tests/fixtures/core/run/fixed_arrays.gloin) cover the syntax, by-value copies, contextual arguments and returns, zero-length and nested arrays, struct elements, element and whole-array references, evaluation order, and checked indexing. Checked JIT and native execution return the same result. Rejection and trap fixtures cover invalid counts, types, immutability, indices, recursive layout, size limits, negative/out-of-bounds indices, and empty arrays. The formatter accepts the spelling; the supported core and installed/relocated package gates pass. Fixed arrays remain outside the published 0.0.2 feature boundary.
+
+- [ ] **SPEC-035b — Design slices after generics.**
+  Define borrowed slice type syntax, ownership/lifetimes, mutability, bounds,
+  conversions from fixed arrays, and whether any pointer arithmetic is needed.
+  **Done when:** source and runtime cases establish the supported slice contract.
 
 - [ ] **SPEC-036 — Resolve range loops and loop-control statements.**
   Reconcile the C-style loop section with `for i: i32 in 0..iterations` in the concurrency example. Decide whether range loops, `break`, and `continue` are supported, including endpoint/overflow rules and interaction with defer.
