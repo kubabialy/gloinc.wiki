@@ -2252,116 +2252,13 @@ def main() -> i32 {
 }
 ```
 
-### Concurrency
-Gloin provides two distinct models for concurrent execution. 
-Understanding when to use each is key to writing high-performance applications.
+### Concurrency (unresolved: SPEC-040 through SPEC-043)
 
-1. Asynchronous Operations (`deferred`)
-
-Asynchronous programming in Gloin is designed for I/O-bound tasks (network requests, file system operations, database queries).
-It allows the program to initiate a task and continue working without waiting for the hardware to respond.
-
-Key Concepts
-- `deferred` keyword: Marks a function as asynchronous.
-- `Deferred<T>`: The wrapper type returned by a deferred function.
-- `join()`: Blocks the current thread until the task is complete, returning a `Result<T, E>`.
-- `force_join()`: Blocks and returns the value directly, but panics if the task failed.
-
-Example: Async Network Fetch
-
-```gloin
-import "@std";
-import "#http";
-// Define the async function
-def deferred fetch_config(url: string) -> Deferred<Result<string, AppError>> {
-    std.print("Fetching from "); std.println(url);
-    // Simulated async I/O call
-    return http.Client::get(url);
-}
-
-def main() -> i32 {
-    // Calling it returns a handle immediately (non-blocking)
-    def handle: Deferred<Result<string, AppError>> = fetch_config("https://api.gloin.org/v1");
-
-    std.println("Doing other work while waiting...");
-    // Safe retrieval with Result handling
-    def result: Result<string, AppError> = handle.join();
-    
-    if result.is_ok() {
-        std.print("Config: "); std.println(result.ok().value());
-    } else {
-        std.print("Error: "); std.println(result.err().value());
-    }
-
-    // Unsafe retrieval (if you are certain it won't fail)
-    // def config: string = handle.force_join().ok().value();
-
-    return 0;
-}
-```
-
-2. Multi-threading (`spawnable`)
-Multi-threading in Gloin is designed for CPU-bound tasks (heavy math, image processing, data sorting). 
-It utilizes system-level threads to perform work in parallel across multiple CPU cores.
-Key Concepts
-   - `spawnable` keyword: Marks a function as safe to run on its own thread.
-   - `run` keyword: Used to execute a spawnable function on a new thread.
-   - `Spawn<T>`: The handle returned by the run operation.
-   - `join()`: Blocks until the thread finishes and returns a `Result<T, E>`.
- 
-Example: Parallel Computation
-
-```gloin
-import "@std";
-
-def struct MathEngine {
-    def factor: f32,
-    def static new(f: f32) -> MathEngine {
-        return MathEngine{ factor: f };
-    }
-
-    // A method marked as spawnable
-    def spawnable compute_heavy_pi(self: *MathEngine, iterations: i32) -> f32 {
-        def mut result: f32 = 0.0;
-        for def i: i32 in 0..iterations {
-            result = result + (self.factor * 3.14159);
-        }
-        
-        return result;
-    }
-}
-
-def main() -> i32 {
-    def engine: MathEngine = MathEngine::new(1.5);
-    defer engine.free();
-
-    // Launch the work on a separate system thread using 'run'
-    def thread_handle: Spawn<Result<f32, err>> = run engine.compute_heavy_pi(1000000);
-
-    std.println("Main thread is free to handle UI or other tasks.");
-
-    // Wait for the thread to finish
-    def result: Result<f32, err> = thread_handle.join();
-
-    if result.is_ok() {
-        std.println("Computation finished"); // f32 formatting remains deferred.
-    }
-
-    return 0;
-}
-```
-
-#### Summary Comparison
-
-| Feature | deferred (Async) | spawnable (Threading) |
-| :--- | :--- | :--- |
-| **Primary Use** | I/O (Network/Disk) | CPU (Logic/Math) |
-| **Execution** | Event loop / Non-blocking | OS-level threads / Parallel |
-| **Keyword** | `def deferred name()...` | `def spawnable name()...` |
-| **Trigger** | Standard call: `name()` | Explicit: `run name()` |
-| **Return Handle** | `Deferred<T>` | `Spawn<T>` |
-| **Result Handling** | `join()` or `force_join()` | `join()` |
-
+The earlier `deferred` and `spawnable` examples assumed a particular `Result`
+shape and `join()` API. Those examples are withdrawn. Handle types, error
+propagation, and any `Result` representation or methods require their own
+specification and execution tests. Generic type syntax alone enables none of
+these concurrency features.
 
 ### Packed bitfield design (unresolved: SPEC-037/SPEC-038)
 

@@ -275,8 +275,8 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   **Done when:** `def identity<T>(...)` is handled deliberately rather than parsed as a variable; supported cases have execution tests. A deferral is recorded as deferred implementation, not as implemented generics.
 
 - [ ] **SPEC-034 — Specify and implement enums and Result.**
-  Define enum declarations, payloads, construction, inspection, layout, and exhaustiveness/access rules. Define `Result<T, E>` and the `is_ok`, `ok`, `err`, and value-extraction behavior used by the concurrency examples, including whether extraction involves an optional value type.
-  **Done when:** success/error variants retain their payloads and can be handled safely; invalid extraction and type combinations follow documented behavior; no success/error representation is assumed implicitly by codegen.
+  Define enum declarations, payloads, construction, inspection, layout, and exhaustiveness/access rules. Decide separately whether `Result` is a built-in or library type, what its representation and API are, and how it interacts with concurrency. No earlier concurrency example fixes those choices.
+  **Done when:** the selected error-value design has executable payload and handling tests; invalid operations follow documented behavior; codegen assumes no unchosen representation.
 
 - [ ] **SPEC-035 — Resolve arrays, indexing, and slicing.**
   Complete the fixed-array subtask, then return to slices after generics. The
