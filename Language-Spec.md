@@ -197,8 +197,8 @@ match another annotation.
 ### Generic type applications (SPEC-031; development compiler)
 
 The development compiler supports explicit type applications for user-defined
-generic structs and their methods (SPEC-032). Generic functions (SPEC-033) and
-methods with their own type parameters remain unsupported. This section fixes
+generic structs and their methods (SPEC-032), plus generic functions (SPEC-033).
+Methods with their own type parameters remain unsupported. This section fixes
 type syntax and resolution; no generic feature is part of the 0.0.3 release
 or its versioned guide.
 
@@ -212,8 +212,10 @@ errors. Consecutive `>` tokens close nested applications in type context;
 the lexer may supply them as one `>>` token. Type applications are permitted
 in type annotations, aggregate literal constructors such as
 `Box<i32> { value: 1 }`, and static method receivers such as
-`Box<i32>.create(1)`. A generic function's call syntax belongs to
-SPEC-033, which must keep `a < b > c` an ordinary comparison expression.
+`Box<i32>.create(1)`. Generic function calls use the explicit form
+`name<T>(value)` or `module.name<T>(value)`; `<` touches the function name and
+`(` touches the closing `>`. Spaces within the argument list are allowed.
+Spaced `a < b > c` and `a < b > (c)` remain comparison expressions.
 
 Each generic declaration has a fixed, nonzero number of distinct type
 parameters. Parameters name types within that declaration's field or
@@ -239,11 +241,33 @@ is called through a concrete type, for example `Box<i32>.create(1)` or
 separately checked and emitted method bodies. Those bodies may use the
 enclosing type parameters, private helpers in their defining module, and
 recursive calls. Method visibility and receiver mutability follow ordinary
-struct-method rules. A method cannot declare its own type parameters yet;
-generic functions and generic methods require SPEC-033. Method bodies are
+struct-method rules. A method cannot declare its own type parameters yet.
+Method bodies are
 checked when their enclosing struct is specialized, including methods never
 called on that specialization. An unused generic template does not establish
 that its bodies are valid for every possible type argument.
+
+### Generic functions (SPEC-033; development compiler)
+
+`def identity<T>(value: T) -> T { return value; }` declares a generic function.
+Every call supplies exactly one explicit type argument, as in
+`identity<i32>(42)`. Several type parameters use commas; arguments may be
+scalar types, visible structs, pointers/references, fixed arrays, or nested
+generic types. A public generic function may be called from an importing module
+as `module.identity<i32>(42)`. There is no type argument inference, implicit
+generic function value, or overload resolution. Bare calls, incorrect arity,
+unknown or inaccessible type arguments, and private cross-module functions are
+errors. Ordinary methods cannot add their own generic parameters.
+
+Each generic function is specialized by declaration identity and canonical
+argument types; aliases such as `int` and `i32` reuse one instance. Calls with
+the same arguments, including recursive calls, reuse the instance. Its
+signature and body are checked for each concrete use, in its defining module's
+scope, so it may call private helpers there. An unused generic function is not
+proof that its body works for every type. The development compiler accepts at
+most 256 distinct generic function specializations in a program; exceeding
+that limit is a compile error. JIT and native executable output use the same
+checked specializations. This feature is not in the 0.0.3 release.
 
 This section does not define `result` or make the proposed `Deferred` or
 `Spawn` types available. The separate SPEC-034 design below records the
