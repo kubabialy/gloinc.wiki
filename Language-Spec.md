@@ -225,11 +225,11 @@ so spelling aliases such as `int` and `i32` cannot create distinct layouts.
 Specializations are cached and by-value recursive layouts remain invalid;
 SPEC-032 provides the checked implementation and execution evidence.
 
-This section does not choose a representation or API for `Result`, nor does it
-make the proposed `Deferred` or `Spawn` types available. Those designs remain
-open in their own tasks. No generic-argument inference, constraints, reified
-runtime type arguments, generic aliases, or generic collection types are
-introduced by SPEC-031.
+This section does not define `result` or make the proposed `Deferred` or
+`Spawn` types available. The separate SPEC-034 design below records the
+decisions made so far; its remaining rules and implementation are open. No
+generic-argument inference, constraints, reified runtime type arguments,
+generic aliases, or generic collection types are introduced by SPEC-031.
 
 Function parameters are immutable value bindings in the core. Reassigning a
 parameter requires an explicitly declared mutable local copy. Later instance
@@ -787,13 +787,96 @@ tests or turn unimplemented features into expected successes.
 | `defer` | Function-exit LIFO calls with registration-time argument capture (SPEC-027). |
 | Arenas | Initialized-value allocation through `@arena` / `arena.GeneralArena` (SPEC-028). |
 | Local modules | SPEC-029: file-relative imports and explicit exports. `#package` imports remain deferred (SPEC-044). |
-| Generic types/functions, enums, `Result` | Deferred (SPEC-031 through SPEC-034); capitalization must not decide grammar. |
+| Generic types/functions, enums, `result`/`error` | Deferred (SPEC-031 through SPEC-034); the proposed `result`/`error` contract below is not implemented. Capitalization must not decide grammar. |
 | Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). Version 0.0.3 supports fixed arrays with `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
 | `for ... in ...`, `..`, `break`, `continue` | Deferred (SPEC-036); lex as reserved syntax and diagnose unsupported use. |
 | Endian spellings, custom-width integers, packed layouts | Deferred (SPEC-037 through SPEC-039). |
 | `deferred`, `spawnable`, `run`, `Deferred`, `Spawn`, joins | Deferred contract/runtime (SPEC-040 through SPEC-043). |
 | Implementation-only `spawn` and `await` | Reject for the first release; SPEC-040 decides whether to retain any later compatibility syntax. |
 | Native object/executable emission | Implemented for Apple Silicon macOS in SPEC-045; additional targets remain deferred. |
+
+## `result<T>` and `error` (SPEC-034; proposed, not implemented)
+
+**Status:** This is a design record, not a description of a working compiler
+feature or a promise for a particular release. The current compiler does not
+accept the examples in this section. No `result`/`error` representation, runtime
+API, or flow analysis has been implemented or verified. Existing standard-library
+types such as `std.IntResult` and `io.IoResult` are ordinary structs with their
+own documented contracts; they are not instances of this proposed type.
+
+### Decisions made so far
+
+- Lowercase `result` and `error` are reserved language keywords. `result<T>` is
+  a built-in type form, and `error` is a built-in type. They are not ordinary
+  generic structs. Using lowercase alone does not make a user-defined type a
+  language primitive.
+- `result<T>` contains exactly one active outcome: a success value of type
+  `T`, or a failure of type `error`. A successful result has no active error;
+  a failed result has no active value. `result<void>` allows success without
+  a value. `result<error>` is rejected because it would make implicit return
+  wrapping ambiguous and has no useful distinction between its outcomes.
+- Functions choose whether to return a result. Inside a function declared to
+  return `result<T>`, `return value;` wraps a `T` as success and `return err;`
+  wraps an `error` as failure. For `result<void>`, `return;` is success. There
+  is no public `result` constructor or propagation shorthand in this design.
+- A failed result can be forwarded explicitly: inspect `x.erroneous`, then
+  `return x.error;` from a function whose return type is a compatible result.
+  Merely testing `x.erroneous` is not permission to read the wrong outcome.
+- Results cannot be silently discarded. Checked semantic analysis must require
+  callers to handle or explicitly forward a returned result. Reading `x.value`
+  is permitted only on a control-flow path proven successful; reading
+  `x.error` is permitted only on a path proven failed. If a result is reassigned,
+  any proof about its old outcome is invalid. A branch that checks failure but
+  can fall through does not prove success afterward.
+- The initial error constructor takes a **string literal**, illustrated as
+  `errors.New("message")`. The message has static storage: constructing an
+  error does not implicitly allocate or borrow a runtime string with an
+  uncertain lifetime. The message visible to the program is the same in debug
+  and release builds. Optional diagnostic context, such as the creation site,
+  may be removed in a production build only if doing so does not change
+  program-visible behavior.
+
+The following is **proposed syntax, not currently compilable**. The `errors`
+module import spelling and constructor placement still need an API decision.
+
+```gloin
+def parse_number() -> result<i32> {
+    return errors.New("Invalid number");
+}
+
+def use_number() -> result<i32> {
+    def parsed: result<i32> = parse_number();
+    if parsed.erroneous {
+        return parsed.error;
+    }
+    return parsed.value + 1;
+}
+```
+
+If the error branch returns, the compiler can prove that `parsed.value` is
+accessed only after success. If that branch merely logs and continues, the
+access must be rejected. `result<void>` has no `.value` to read.
+
+### Rules still to decide before implementation
+
+- The exact grammar and namespace for `errors.New`, and whether other error
+  constructors or error categories will exist. Literal-only construction
+  cannot include a runtime value in a message; no dynamic-message API is
+  currently promised.
+- The precise static rule for a result stored in a variable but never
+  inspected, forwarded, or otherwise consumed, including branches, aliases,
+  field storage, and loops. The requirement to handle results does not yet
+  specify every accepted program.
+- Whether returning an entire `result<T>` from another result-returning
+  function is allowed. Explicit forwarding via `x.error` is agreed; automatic
+  propagation and `?` syntax are not.
+- Error value equality, copying, lifetime, optional debug-context fields,
+  binary layout/ABI, and behavior across module or foreign-function
+  boundaries. Diagnostic context must never silently change the stable
+  message or introduce an undocumented allocation.
+- How built-in results interact with existing standard-library result structs,
+  `defer`, and future concurrency APIs. No automatic migration or conversion
+  is specified.
 
 ## Fixed arrays (SPEC-035a; 0.0.3)
 
@@ -2272,9 +2355,10 @@ def main() -> i32 {
 
 ### Concurrency (unresolved: SPEC-040 through SPEC-043)
 
-The earlier `deferred` and `spawnable` examples assumed a particular `Result`
-shape and `join()` API. Those examples are withdrawn. Handle types, error
-propagation, and any `Result` representation or methods require their own
+The earlier `deferred` and `spawnable` examples assumed a particular result
+shape and `join()` API. Those examples are withdrawn. The SPEC-034 design above
+does not select an in-memory representation or a concurrency API. Handle types,
+error propagation across joins, and any result methods require their own
 specification and execution tests. Generic type syntax alone enables none of
 these concurrency features.
 

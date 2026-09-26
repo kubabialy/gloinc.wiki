@@ -264,7 +264,7 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
 - [ ] **SPEC-031 — Specify generic type syntax and resolution.**
   Document explicit generic type applications and decide whether arbitrary user-defined generics are in scope. Replace capitalization heuristics with a grammar that handles comparisons and nested type arguments. Leave the `Result` design to SPEC-034.
   **Done when:** nested type applications resolve consistently; generic arity and unknown arguments are diagnosed; ordinary comparisons are not misparsed as type applications. Supported and deferred generic forms are explicit.
-  **Scope decision:** user-defined generic structs and functions are in scope for SPEC-032/033, with explicit type arguments. The [type-application contract](Language-Spec#generic-type-applications-spec-031-implementation-in-progress) records syntax and identity. Checked resolution, arity diagnostics, and execution evidence are still pending. The `Result` design remains open under SPEC-034.
+  **Scope decision:** user-defined generic structs and functions are in scope for SPEC-032/033, with explicit type arguments. The [type-application contract](Language-Spec#generic-type-applications-spec-031-implementation-in-progress) records syntax and identity. Checked resolution, arity diagnostics, and execution evidence are still pending. The separate [SPEC-034 `result`/`error` design record](Language-Spec#resultt-and-error-spec-034-proposed-not-implemented) is partial and has no implementation.
 
 - [ ] **SPEC-032 — Complete supported generic struct specialization.**
   Implement type substitution through fields, pointers, nested applications, recursive references, and applicable methods. Cache specializations with stable identities. If user-defined generic structs are deferred by SPEC-031, reject them explicitly and retain their implementation work as deferred.
@@ -274,9 +274,10 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   Generic functions exist as implementation intent but are not fully specified. Either specify explicit type arguments, inference policy, specialization, and recursive calls and implement them, or reject this syntax for the selected release.
   **Done when:** `def identity<T>(...)` is handled deliberately rather than parsed as a variable; supported cases have execution tests. A deferral is recorded as deferred implementation, not as implemented generics.
 
-- [ ] **SPEC-034 — Specify and implement enums and Result.**
-  Define enum declarations, payloads, construction, inspection, layout, and exhaustiveness/access rules. Decide separately whether `Result` is a built-in or library type, what its representation and API are, and how it interacts with concurrency. No earlier concurrency example fixes those choices.
+- [ ] **SPEC-034 — Specify and implement enums, `result`, and `error`.**
+  Define enum declarations, payloads, construction, inspection, layout, and exhaustiveness/access rules. Complete the selected built-in `result`/`error` design, including representation, precise handling analysis, library API, and concurrency interaction. No earlier concurrency example fixes those choices.
   **Done when:** the selected error-value design has executable payload and handling tests; invalid operations follow documented behavior; codegen assumes no unchosen representation.
+  **Design record only:** [The proposed `result<T>` and `error` contract](Language-Spec#resultt-and-error-spec-034-proposed-not-implemented) chooses reserved built-in types, exclusive success/failure outcomes, implicit wrapping in declared result-returning functions, explicit forwarding, checked outcome access, mandatory handling, and literal-message errors. `result<void>` is allowed; `result<error>` is rejected. Grammar, precise handling analysis, error representation, diagnostics, library migration, and concurrency integration remain undecided. No part of this record counts as compiler support or completion of SPEC-034.
 
 - [ ] **SPEC-035 — Resolve arrays, indexing, and slicing.**
   Complete the fixed-array subtask, then return to slices after generics. The
