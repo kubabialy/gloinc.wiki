@@ -1,10 +1,22 @@
 # Gloin Language Spec
 
 This document defines the intended language, including future designs. The
-[versioned 0.0.2 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html) is the current release
-boundary. The [0.0.1 guide](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/site/0.0.1/index.html) remains available for the original CLI.
+[versioned 0.0.3 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/site/0.0.3/index.html) is the current release
+boundary. Earlier [0.0.2](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html)
+and [0.0.1](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/site/0.0.1/index.html) guides remain available.
 [README.md](https://github.com/kubabialy/gloinc/blob/master/README.md) records measured implementation status;
 [Implementation-Checklist](https://github.com/kubabialy/gloinc/wiki/Implementation-Checklist) tracks implementation and verification.
+
+## Version 0.0.3 release profile
+
+Version 0.0.3 adds fixed arrays (`[T; N]` with contextual `{...}` literals),
+signed element offsets on nullable `*T` pointers, and opt-in native `-O2` output
+to the 0.0.2 language on Apple Silicon macOS. Fixed-array indexing checks
+bounds; pointer offsets trap on null but do not know allocation bounds. Native
+output still defaults to `-O0`, and optimization flags do not apply to JIT.
+See the [versioned 0.0.3 guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/site/0.0.3/index.html)
+for runnable examples and the supported feature boundary. Slices, generic
+types/functions, and other unchecked designs below remain future work.
 
 ## Version 0.0.2 release profile
 
@@ -15,8 +27,8 @@ Use `gloinc --jit FILE` or its `--run` alias for immediate in-process execution.
 `--emit-exe` remains an explicit executable mode; `--emit-object -o PATH` writes
 an object. Linux is planned for 0.1.0. Windows support is not planned, though
 contributions are welcome. The versioned guide gives runnable examples and the
-precise 0.0.2 feature boundary. Fixed arrays below belong to the 0.0.3 source
-version and do not change that published release.
+precise 0.0.2 feature boundary. Fixed arrays below belong to the 0.0.3
+release and do not change 0.0.2.
 
 ## Version 0.0.1 release profile
 
@@ -739,14 +751,14 @@ tests or turn unimplemented features into expected successes.
 | Arenas | Initialized-value allocation through `@arena` / `arena.GeneralArena` (SPEC-028). |
 | Local modules | SPEC-029: file-relative imports and explicit exports. `#package` imports remain deferred (SPEC-044). |
 | Generic types/functions, enums, `Result` | Deferred (SPEC-031 through SPEC-034); capitalization must not decide grammar. |
-| Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). The 0.0.3 source version supports fixed arrays with `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
+| Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). Version 0.0.3 supports fixed arrays with `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
 | `for ... in ...`, `..`, `break`, `continue` | Deferred (SPEC-036); lex as reserved syntax and diagnose unsupported use. |
 | Endian spellings, custom-width integers, packed layouts | Deferred (SPEC-037 through SPEC-039). |
 | `deferred`, `spawnable`, `run`, `Deferred`, `Spawn`, joins | Deferred contract/runtime (SPEC-040 through SPEC-043). |
 | Implementation-only `spawn` and `await` | Reject for the first release; SPEC-040 decides whether to retain any later compatibility syntax. |
 | Native object/executable emission | Implemented for Apple Silicon macOS in SPEC-045; additional targets remain deferred. |
 
-## Fixed arrays (SPEC-035a; 0.0.3 source version)
+## Fixed arrays (SPEC-035a; 0.0.3)
 
 The only accepted fixed-array type spelling is `[T; N]`. `T` may be a supported
 scalar, pointer/reference, ordinary struct, or another fixed array; `void` and
@@ -781,13 +793,34 @@ access. Assignment computes and checks the element address before evaluating
 the right-hand side. Indexed assignment needs writable array storage.
 `&array[index]` gives a reference to a live element under the existing manual
 lifetime rules. A pointer to `[T; N]` points to the whole array, not to its
-first element. General pointer arithmetic and indexing through `*T` remain
-unsupported.
+first element. Version 0.0.3 permits `*T + i64` signed element offsets within
+one live allocation, without allocation bounds checks. Pointer subtraction and
+indexing through `*T` remain unsupported.
 
 The alternate `T[N]` spelling, bracket literals (`[1, 2]`), slices, vectors,
 maps, and variable-length arrays are outside SPEC-035a. Slices and collection
 types will be considered after generics; they do not change this fixed-array
 contract retroactively.
+
+## Nullable pointer offsets (0.0.3)
+
+For a nullable data pointer `p: *T`, `p + offset` accepts a signed `i64`
+number of elements and returns the same pointer type, including its read-only
+capability. Integer literals in the offset position are inferred as `i64`.
+Negative offsets move backward. `&T`, void pointers, and function pointers
+cannot be offset. Pointer subtraction, difference, ordering, and indexing are
+not supported.
+
+The operation traps if `p` is null, including with an offset of zero. It does
+not know the allocation length and does not bounds-check the result. The caller
+must keep both pointer values within the same live allocation or at its
+one-past-end address; the latter must not be dereferenced. Address arithmetic
+overflow, an out-of-allocation offset, misaligned dereference, and use after an
+arena reset/free are invalid program behavior. The compiler does not promise
+a trap for these cases or infer lifetimes and aliases. Fixed-array indexing
+continues to perform its own runtime bounds check. The
+[0.0.3 pointer guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/pointer-offsets.md)
+gives a complete example.
 
 ## Later language design
 

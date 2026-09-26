@@ -2,9 +2,11 @@
 
 This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gloinc/wiki/Language-Spec), based on the architecture audit of `mlir` at `8e25383` on 2026-09-07. Numbered items normally proceed in order; SPEC-035a fixed arrays was completed ahead of generics. Each item has a stable ID so we can discuss, implement, and verify it separately.
 
-**Next item: SPEC-031 generics.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-035a fixed arrays are complete in the 0.0.3 source version; slices and collection types follow generics. Completed items have verification evidence in the completion log.
+**Next item: SPEC-031 generics.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-035a fixed arrays, nullable pointer offsets, and opt-in native `-O2` are included in 0.0.3; slices and collection types follow generics. Completed items have verification evidence in the completion log.
 
 [Gloin 0.0.2](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2) keeps that feature boundary and makes native executable output the default CLI mode. The 0.0.1 release and its JIT-default interface remain available. See the 0.0.2 evidence at the end of this checklist.
+
+[Gloin 0.0.3](https://github.com/kubabialy/gloinc/releases/tag/v0.0.3) adds fixed arrays, nullable pointer offsets, and opt-in native `-O2` output on Apple Silicon macOS. The 0.0.3 release evidence appears below.
 
 The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core on Apple Silicon macOS; subsequent completed work expands version 0.0.1 through SPEC-030h and includes SPEC-045 native output. SPEC-021 is the original executable acceptance milestone; SPEC-046 completed the packaging/release gate. SPEC-031 through SPEC-044 and SPEC-013b remain deferred, with unsupported-feature diagnostics required in the core.
 
@@ -289,8 +291,8 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   returns, nested arrays, structs, element references, and indexed writes;
   invalid types/counts/indices are diagnosed or trapped; the formatter and
   development guide reflect the accepted spelling. The next release guide
-  includes fixed arrays when they are released.
-  **Verified:** The [0.0.3 guide](https://github.com/kubabialy/gloinc/blob/master/docs/site/0.0.3/index.html), [fixed-array reference](https://github.com/kubabialy/gloinc/blob/master/docs/fixed-arrays.md), and [acceptance program](https://github.com/kubabialy/gloinc/blob/master/tests/fixtures/core/run/fixed_arrays.gloin) cover the syntax, by-value copies, contextual arguments and returns, zero-length and nested arrays, struct elements, element and whole-array references, evaluation order, and checked indexing. Checked JIT and native execution return the same result. Rejection and trap fixtures cover invalid counts, types, immutability, indices, recursive layout, size limits, negative/out-of-bounds indices, and empty arrays. The formatter accepts the spelling; the supported core and installed/relocated package gates pass. Fixed arrays remain outside the published 0.0.2 feature boundary.
+  includes fixed arrays in 0.0.3.
+  **Verified:** The [0.0.3 guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/site/0.0.3/index.html), [fixed-array reference](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/fixed-arrays.md), and [acceptance program](https://github.com/kubabialy/gloinc/blob/v0.0.3/tests/fixtures/core/run/fixed_arrays.gloin) cover the syntax, by-value copies, contextual arguments and returns, zero-length and nested arrays, struct elements, element and whole-array references, evaluation order, and checked indexing. Checked JIT and native execution return the same result. Rejection and trap fixtures cover invalid counts, types, immutability, indices, recursive layout, size limits, negative/out-of-bounds indices, and empty arrays. The formatter accepts the spelling; the supported core and installed/relocated package gates pass. Fixed arrays remain outside the 0.0.2 feature boundary.
 
 - [ ] **SPEC-035b — Design slices after generics.**
   Define borrowed slice type syntax, ownership/lifetimes, mutability, bounds,
@@ -2377,3 +2379,31 @@ both immutable HTML guide versions; the specification and checklist remain in
 this wiki. Apple Silicon macOS is the only supported 0.0.2 host/target. Linux
 is planned for 0.1.0; Windows support is not planned, though contributions
 are welcome.
+
+### Published 0.0.3 release evidence
+
+Version 0.0.3 adds SPEC-035a fixed arrays, signed element offsets on nullable
+`*T` pointers, and opt-in native `-O2` output to 0.0.2. The
+[versioned 0.0.3 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/site/0.0.3/index.html)
+defines the supported feature boundary; the pointer-offset guide records the
+unchecked allocation bounds and null-trap rules. The archive ships the
+`pointer_offsets.gloin` example, which was compiled and run with `-O2` from a
+relocated installation.
+
+Commit [`5bd6c6eb7f191620892eac929d864772d14a115c`](https://github.com/kubabialy/gloinc/commit/5bd6c6eb7f191620892eac929d864772d14a115c)
+is tagged `v0.0.3` and published as the
+[Gloin 0.0.3 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.3).
+[Hosted macOS 15 arm64 CI run 36232509614](https://github.com/kubabialy/gloinc/actions/runs/36232509614)
+passed fresh builds with and without tests, 833/833 required core tests in
+Release and ASan/UBSan, and 456/456 installed and relocated package tests each.
+Serial and parallel full suites each passed 876/880, retaining exactly the
+four documented deferred concurrency failures with no unexpected failures or
+skips. The uploaded JUnit reports passed the exact-failure audit.
+
+The published CI-built `gloinc-0.0.3-macos-arm64.tar.gz` has SHA-256
+`71cfe52b2fdf3deb829be9ac83f63ccf4cde36a31b4bc082f22654bd1685ab06`.
+The public archive was downloaded and checked against its published checksum.
+It contains the compiler, runtime, standard modules, examples, and the 0.0.1,
+0.0.2, and 0.0.3 HTML guides. Apple Silicon macOS is the supported host/target.
+Linux support is planned for 0.1.0; Windows support is not planned, though
+contributions are welcome.
