@@ -262,8 +262,9 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
 ## 6. Resolve and implement the remaining type/syntax features
 
 - [ ] **SPEC-031 — Specify generic type syntax and resolution.**
-  Document the parameterized types required by `Deferred<T>`, `Spawn<T>`, and `Result<T, E>`, and decide whether arbitrary user-defined generics are in scope. Replace capitalization heuristics with a grammar that handles comparisons and nested type arguments.
+  Document explicit generic type applications and decide whether arbitrary user-defined generics are in scope. Replace capitalization heuristics with a grammar that handles comparisons and nested type arguments. Leave the `Result` design to SPEC-034.
   **Done when:** nested type applications resolve consistently; generic arity and unknown arguments are diagnosed; ordinary comparisons are not misparsed as type applications. Supported and deferred generic forms are explicit.
+  **Scope decision:** user-defined generic structs and functions are in scope for SPEC-032/033, with explicit type arguments. The [type-application contract](Language-Spec#generic-type-applications-spec-031-implementation-in-progress) records syntax and identity. Checked resolution, arity diagnostics, and execution evidence are still pending. The `Result` design remains open under SPEC-034.
 
 - [ ] **SPEC-032 — Complete supported generic struct specialization.**
   Implement type substitution through fields, pointers, nested applications, recursive references, and applicable methods. Cache specializations with stable identities. If user-defined generic structs are deferred by SPEC-031, reject them explicitly and retain their implementation work as deferred.

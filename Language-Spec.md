@@ -194,6 +194,43 @@ SPEC-013 must define compatibility and any default type for context-free
 literal expressions. A typed expression cannot silently change its type to
 match another annotation.
 
+### Generic type applications (SPEC-031, implementation in progress)
+
+Gloin will support user-defined generic structs (SPEC-032) and generic functions
+(SPEC-033). This section fixes the type syntax and resolution rules for those
+tasks; it does not add generics to the 0.0.3 compiler or release guide.
+
+An application has the form `TypeName<T1, T2>` or
+`module_alias.TypeName<T1, T2>`. Each argument is an explicit type, including a
+pointer/reference, fixed array, or another type application. Thus
+`Box<i32>`, `Box<Box<i32>>`, and `Pair<[u8; 4], *const Box<i32>>` are type
+spellings. Type arguments are separated by commas, with an optional final
+comma. An empty list, a missing argument, and an unclosed list are syntax
+errors. Consecutive `>` tokens close nested applications in type context;
+the lexer may supply them as one `>>` token. Type applications are permitted
+in type annotations and in aggregate literal constructors such as
+`Box<i32> { value: 1 }`. A generic function's call syntax belongs to
+SPEC-033, which must keep `a < b > c` an ordinary comparison expression.
+
+Each generic declaration has a fixed, nonzero number of distinct type
+parameters. Parameters name types within that declaration's field or
+function signature and body. Type applications resolve their base through
+the same visible type namespace and module access rules as ordinary structs,
+then resolve every argument before specialization. Resolution rejects an
+unknown or inaccessible base, applying arguments to a non-generic type,
+using a generic declaration without its arguments, incorrect arity, and an
+unknown or inaccessible argument. Distinct applications are identified by
+the resolved declaration and the canonical identities of their arguments,
+so spelling aliases such as `int` and `i32` cannot create distinct layouts.
+Specializations are cached and by-value recursive layouts remain invalid;
+SPEC-032 provides the checked implementation and execution evidence.
+
+This section does not choose a representation or API for `Result`, nor does it
+make the proposed `Deferred` or `Spawn` types available. Those designs remain
+open in their own tasks. No generic-argument inference, constraints, reified
+runtime type arguments, generic aliases, or generic collection types are
+introduced by SPEC-031.
+
 Function parameters are immutable value bindings in the core. Reassigning a
 parameter requires an explicitly declared mutable local copy. Later instance
 methods must spell their receiver type, for example `self: *Person`; bare
