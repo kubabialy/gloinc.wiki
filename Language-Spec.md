@@ -194,11 +194,12 @@ SPEC-013 must define compatibility and any default type for context-free
 literal expressions. A typed expression cannot silently change its type to
 match another annotation.
 
-### Generic type applications (SPEC-031, implementation in progress)
+### Generic type applications (SPEC-031; development compiler)
 
-Gloin will support user-defined generic structs (SPEC-032) and generic functions
-(SPEC-033). This section fixes the type syntax and resolution rules for those
-tasks; it does not add generics to the 0.0.3 compiler or release guide.
+The development compiler supports explicit type applications for user-defined
+generic structs (SPEC-032). Generic functions (SPEC-033) and methods on generic
+structs remain unsupported. This section fixes type syntax and resolution; no
+generic feature is part of the 0.0.3 release or its versioned guide.
 
 An application has the form `TypeName<T1, T2>` or
 `module_alias.TypeName<T1, T2>`. Each argument is an explicit type, including a
@@ -222,8 +223,11 @@ using a generic declaration without its arguments, incorrect arity, and an
 unknown or inaccessible argument. Distinct applications are identified by
 the resolved declaration and the canonical identities of their arguments,
 so spelling aliases such as `int` and `i32` cannot create distinct layouts.
-Specializations are cached and by-value recursive layouts remain invalid;
-SPEC-032 provides the checked implementation and execution evidence.
+Struct specializations are cached by resolved argument identity. Their fields,
+including nested types, arrays, and pointers, are checked when specialized;
+by-value recursive layouts are invalid. Checked JIT and native execution of
+generic struct values are implemented in the development compiler. Methods on
+generic structs remain SPEC-032 work.
 
 This section does not define `result` or make the proposed `Deferred` or
 `Spawn` types available. The separate SPEC-034 design below records the
@@ -923,6 +927,10 @@ types will be considered after generics; they do not change this fixed-array
 contract retroactively.
 
 ### Development extension: zeroed fixed arrays (after 0.0.3)
+
+Implemented in the development compiler at commit `f1de2fe`; this syntax is
+absent from the 0.0.3 release. The [development array guide](https://github.com/kubabialy/gloinc/blob/master/docs/fixed-arrays.md#development-addition-after-003-zeroed)
+gives runnable examples and limits.
 
 `zeroed` is a contextual fixed-array value initializer, for example
 `def mut grid: [[i32; 100]; 100] = zeroed;`. Every integer becomes `0`, every
