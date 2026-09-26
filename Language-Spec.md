@@ -197,9 +197,10 @@ match another annotation.
 ### Generic type applications (SPEC-031; development compiler)
 
 The development compiler supports explicit type applications for user-defined
-generic structs (SPEC-032). Generic functions (SPEC-033) and methods on generic
-structs remain unsupported. This section fixes type syntax and resolution; no
-generic feature is part of the 0.0.3 release or its versioned guide.
+generic structs and their methods (SPEC-032). Generic functions (SPEC-033) and
+methods with their own type parameters remain unsupported. This section fixes
+type syntax and resolution; no generic feature is part of the 0.0.3 release
+or its versioned guide.
 
 An application has the form `TypeName<T1, T2>` or
 `module_alias.TypeName<T1, T2>`. Each argument is an explicit type, including a
@@ -209,8 +210,9 @@ spellings. Type arguments are separated by commas, with an optional final
 comma. An empty list, a missing argument, and an unclosed list are syntax
 errors. Consecutive `>` tokens close nested applications in type context;
 the lexer may supply them as one `>>` token. Type applications are permitted
-in type annotations and in aggregate literal constructors such as
-`Box<i32> { value: 1 }`. A generic function's call syntax belongs to
+in type annotations, aggregate literal constructors such as
+`Box<i32> { value: 1 }`, and static method receivers such as
+`Box<i32>.create(1)`. A generic function's call syntax belongs to
 SPEC-033, which must keep `a < b > c` an ordinary comparison expression.
 
 Each generic declaration has a fixed, nonzero number of distinct type
@@ -226,8 +228,22 @@ so spelling aliases such as `int` and `i32` cannot create distinct layouts.
 Struct specializations are cached by resolved argument identity. Their fields,
 including nested types, arrays, and pointers, are checked when specialized;
 by-value recursive layouts are invalid. Checked JIT and native execution of
-generic struct values are implemented in the development compiler. Methods on
-generic structs remain SPEC-032 work.
+generic struct values are implemented in the development compiler. A program
+may instantiate at most 256 concrete generic struct types, with at most 64
+directly nested applications; exceeding either limit is a compile error.
+
+An instance method on `Box<T>` spells a receiver such as
+`self: &const Box<T>` or `self: *Box<T>`. A static method has no receiver and
+is called through a concrete type, for example `Box<i32>.create(1)` or
+`module_alias.Box<i32>.create(1)`. Each concrete specialization receives
+separately checked and emitted method bodies. Those bodies may use the
+enclosing type parameters, private helpers in their defining module, and
+recursive calls. Method visibility and receiver mutability follow ordinary
+struct-method rules. A method cannot declare its own type parameters yet;
+generic functions and generic methods require SPEC-033. Method bodies are
+checked when their enclosing struct is specialized, including methods never
+called on that specialization. An unused generic template does not establish
+that its bodies are valid for every possible type argument.
 
 This section does not define `result` or make the proposed `Deferred` or
 `Spawn` types available. The separate SPEC-034 design below records the
