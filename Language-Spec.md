@@ -839,6 +839,24 @@ maps, and variable-length arrays are outside SPEC-035a. Slices and collection
 types will be considered after generics; they do not change this fixed-array
 contract retroactively.
 
+### Development extension: zeroed fixed arrays (after 0.0.3)
+
+`zeroed` is a contextual fixed-array value initializer, for example
+`def mut grid: [[i32; 100]; 100] = zeroed;`. Every integer becomes `0`, every
+float becomes `0.0`, every `bool` becomes `false`, every nullable pointer becomes
+`null`, and every `string` becomes the empty string (null data pointer, length
+zero). Nested arrays follow the same rule recursively. A zero-length array
+needs no element value. Arrays containing non-null references or structs are
+not zeroable under this initial rule. `zeroed` is invalid without a contextual
+array type. It materializes the full array value; it does not reserve lazy
+capacity or add a heap allocation.
+
+An omitted initializer already reserves storage for a fixed-array binding,
+but definite initialization forbids element reads or writes until a whole
+array value is assigned. No `init` expression is defined for fixed arrays.
+Vector and slice initialization will be designed with their length and
+capacity semantics after generics.
+
 ## Nullable pointer offsets (0.0.3)
 
 For a nullable data pointer `p: *T`, `p + offset` accepts a signed `i64`
