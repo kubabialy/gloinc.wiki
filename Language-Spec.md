@@ -197,8 +197,8 @@ match another annotation.
 ### Generic type applications (SPEC-031; development compiler)
 
 The development compiler supports explicit type applications for user-defined
-generic structs and their methods (SPEC-032), plus generic functions (SPEC-033).
-Methods with their own type parameters remain unsupported. This section fixes
+generic structs and their methods (SPEC-032), generic functions (SPEC-033),
+and methods with their own type parameters (SPEC-033a). This section fixes
 type syntax and resolution; no generic feature is part of the 0.0.3 release
 or its versioned guide.
 
@@ -216,6 +216,8 @@ in type annotations, aggregate literal constructors such as
 `name<T>(value)` or `module.name<T>(value)`; `<` touches the function name and
 `(` touches the closing `>`. Spaces within the argument list are allowed.
 Spaced `a < b > c` and `a < b > (c)` remain comparison expressions.
+The same adjacency applies to method calls such as `box.convert<U>(value)`
+and `Box<i32>.make<U>(value)`.
 
 Each generic declaration has a fixed, nonzero number of distinct type
 parameters. Parameters name types within that declaration's field or
@@ -241,11 +243,11 @@ is called through a concrete type, for example `Box<i32>.create(1)` or
 separately checked and emitted method bodies. Those bodies may use the
 enclosing type parameters, private helpers in their defining module, and
 recursive calls. Method visibility and receiver mutability follow ordinary
-struct-method rules. A method cannot declare its own type parameters yet.
-Method bodies are
-checked when their enclosing struct is specialized, including methods never
-called on that specialization. An unused generic template does not establish
-that its bodies are valid for every possible type argument.
+struct-method rules. A method without its own type parameters is checked when
+its enclosing struct is specialized, including methods never called on that
+specialization. An unused generic template does not establish that its bodies
+are valid for every possible type argument. Methods with their own type
+parameters follow SPEC-033a below.
 
 ### Generic functions (SPEC-033; development compiler)
 
@@ -257,7 +259,7 @@ generic types. A public generic function may be called from an importing module
 as `module.identity<i32>(42)`. There is no type argument inference, implicit
 generic function value, or overload resolution. Bare calls, incorrect arity,
 unknown or inaccessible type arguments, and private cross-module functions are
-errors. Ordinary methods cannot add their own generic parameters.
+errors.
 
 Each generic function is specialized by declaration identity and canonical
 argument types; aliases such as `int` and `i32` reuse one instance. Calls with
@@ -268,6 +270,34 @@ proof that its body works for every type. The development compiler accepts at
 most 256 distinct generic function specializations in a program; exceeding
 that limit is a compile error. JIT and native executable output use the same
 checked specializations. This feature is not in the 0.0.3 release.
+
+### Generic method type parameters (SPEC-033a; development compiler)
+
+A method on an ordinary or generic struct may declare its own nonempty type
+parameter list, for example `def choose<U>(self: &const Box<T>, value: U) -> U`.
+The enclosing `T` and method `U` are distinct names; a method parameter cannot
+shadow an enclosing type parameter, repeat another method parameter, or use a
+built-in type name. Instance calls spell the method application after an object
+receiver, for example `box.choose<i32>(42)`. Static calls spell it after a
+concrete type receiver, for example `Box<i32>.make<bool>(true)` or
+`module.Box<i32>.make<bool>(true)`. Methods on ordinary structs use the same
+syntax. Every method type argument is explicit; there is no inference or
+overload selection. An ordinary method rejects type arguments, and a generic
+method rejects a call without them.
+
+Each method specialization is identified by its declaration, concrete
+receiver type, and canonical method arguments. `int` and `i32` reuse the same
+instance. Recursive calls with the same arguments reuse it as well. The
+signature and body are checked in the defining module's scope for each concrete
+method use; private helpers are available inside the body, while the method's
+own visibility is enforced at the call. Unlike an ordinary method on a generic
+struct, a generic method body is not checked merely because the struct is
+specialized. An unused method template is not proven valid for every method
+type argument. Incorrect arity, unknown/inaccessible type arguments, invalid
+receiver types, and mismatched call arguments are compile errors. A program may
+create at most 256 concrete method specializations with their own arguments.
+JIT and native executable output use the same checked instances. This feature
+is not in the 0.0.3 release.
 
 This section does not define `result` or make the proposed `Deferred` or
 `Spawn` types available. The separate SPEC-034 design below records the
