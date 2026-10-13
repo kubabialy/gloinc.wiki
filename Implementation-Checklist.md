@@ -10,6 +10,12 @@ This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gl
 
 The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core on Apple Silicon macOS; subsequent completed work expands version 0.0.1 through SPEC-030h and includes SPEC-045 native output. SPEC-021 is the original executable acceptance milestone; SPEC-046 completed the packaging/release gate. SPEC-031 through SPEC-044 and SPEC-013b were deferred from that release; development support for SPEC-031 through SPEC-033 is recorded below.
 
+## Compiler validation after 0.1.0
+
+[PERF-001–009](Compiler-Validation-Log) record completed compiler validation and
+performance fixes in the unreleased 0.2.0 development tree. Their scope and
+measurement limits are separate from the language feature checklist below.
+
 ## How to use this checklist
 
 - Mark an item complete only when its acceptance criteria are met in the repository, relevant checks pass, and its evidence is recorded in the completion log.
@@ -946,12 +952,10 @@ line, I/O failure, and zeroed arena reuse. CTest discovery and maintained source
 both contain **676 tests**. The 142 core source fixtures comprise **38 successful
 programs, 85 rejected programs, and 19 runtime traps**.
 
-The normal build was refreshed and the large compiler lab now located in
-`../gloin_examples/project1` passed all four CLI modes, its independent Python
-oracle, four workload variants (up to 102.4 million updates), a 2 MiB stack,
-fault injections, and external LLVM execution with the expanded standard library.
-Its existing verifier was invoked with that relocated source root in memory;
-no files in the sibling example project were changed.
+The refreshed build passed a large integration program in all four CLI modes,
+with an independent oracle, four workload variants (up to 102.4 million updates),
+a 2 MiB stack, fault injections and external LLVM execution with the expanded
+standard library.
 
 ### SPEC-029 verification
 

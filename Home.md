@@ -1,9 +1,13 @@
 # Gloin documentation
 
 - [Gloin language specification](Language-Spec): intended language design, including future proposals.
+- [Compiler validation log](Compiler-Validation-Log): completed PERF-001–009 investigations for 0.2.0.
 - [Implementation checklist](Implementation-Checklist): numbered tasks and verification evidence.
+- [Gloin 0.1.0 release](https://github.com/kubabialy/gloinc/releases/tag/v0.1.0): current published release.
+- [Version 0.1.0 language guide](https://github.com/kubabialy/gloinc/blob/v0.1.0/docs/site/0.1.0/index.html): released language and CLI.
+- [0.2.0 development record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md): scope and current implementation status.
 - [Gloin 0.0.2 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2): macOS arm64 archive and checksum.
-- [Version 0.0.2 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html): current language and CLI.
+- [Version 0.0.2 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html): historical language and CLI.
 - [Version 0.0.2 release guide](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/release.md): installation and package validation.
 - [Gloin 0.0.1 release](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1): original macOS arm64 release with JIT-default CLI.
 - [Version 0.0.1 release guide](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/release.md): historical installation and usage.
