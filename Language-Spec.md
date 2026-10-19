@@ -1,11 +1,29 @@
 # Gloin Language Spec
 
 This document defines the intended language, including future designs. The
-[versioned 0.0.3 language guide](https://github.com/kubabialy/gloinc/blob/v0.0.3/docs/site/0.0.3/index.html) is the current release
+[versioned 0.2.0 language guide](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/site/0.2.0/index.html) is the published release
 boundary. Earlier [0.0.2](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html)
 and [0.0.1](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/site/0.0.1/index.html) guides remain available.
 [README.md](https://github.com/kubabialy/gloinc/blob/master/README.md) records measured implementation status;
 [Implementation-Checklist](https://github.com/kubabialy/gloinc/wiki/Implementation-Checklist) tracks implementation and verification.
+
+## Version 0.2.0 release profile
+
+Version 0.2.0 adds statement `switch`, exhaustive value-producing
+`match` with at least two arms, result patterns, read-only error diagnostic
+codes, and the planned public standard-library migration to built-in results.
+Partial I/O progress remains explicit caller-owned state. Compiler improvements
+preserve checked arithmetic, evaluation order and memory rules through GloinIR.
+The [language guide](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/site/0.2.0/index.html)
+and [release validation](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/release-0.2.0.md)
+describe the implemented boundary and release verification.
+
+Version 0.1.0 already includes explicit generics, payloadless enums, arrays,
+slices, fixed and growing vectors, built-in results, raw allocation, processes,
+filesystem operations, JSON and nonblocking TCP/TLS/HTTP. macOS ARM64 and
+Ubuntu 24.04 ARM64/x86_64 are supported. Endianness APIs, packed structs, bit
+fields, maps, enum payloads and language-level threads/async remain outside
+0.2.0. Historical profiles below describe those versions, not current limits.
 
 ## Version 0.0.3 release profile
 
@@ -464,6 +482,137 @@ No implicit return or divergence inference is added by omitted components.
 `defer` follows SPEC-027's function-exit, LIFO contract inside these loops;
 neither loop iteration nor block exit is a defer execution point.
 
+### Switch and match (SPEC-017a; development compiler)
+
+**Implemented in the development tree on 2026-10-16.** These constructs are
+part of 0.2.0 development. Published 0.1.0 rejects them. The
+[language guide](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/switch-match.md)
+contains the implementation limits and a runnable example.
+
+`switch` is a statement that selects a scoped block. It produces no value and
+may leave subject values unhandled. A `default` block is optional; without
+one, an unmatched subject continues after the switch.
+
+```gloin
+switch command {
+    case "PING" {
+        send_pong();
+    }
+    case "QUIT" {
+        return;
+    }
+    default {
+        send_unknown_command();
+    }
+}
+```
+
+`match` is an expression that produces one typed value. It requires at least
+two arms and exhaustive coverage; violating either rule is a compile error.
+A default counts as an arm. There is no syntax-imposed upper limit on the
+number of arms. The two-arm minimum deliberately also rejects a one-arm
+match over a single-variant enum, despite that match being exhaustive.
+
+```gloin
+def response: string = match command {
+    case "PING" => "PONG";
+    case "QUIT" => "BYE";
+    default => "ERR unknown command";
+};
+```
+
+Every arm must produce a value compatible with the match's result type.
+Existing contextual literal typing and conversion rules apply; this feature
+does not introduce implicit conversions between typed numeric values.
+
+Both constructs evaluate their subject once and execute only the selected
+arm. There is no fallthrough. Each arm owns a scope. Duplicate cases and
+provably unreachable arms are compile errors. `return` always exits the
+enclosing function; it does not produce a match-arm value.
+
+#### Exhaustiveness
+
+| Match subject | Required coverage |
+| --- | --- |
+| `bool` | `true` and `false` |
+| An enum | Every variant of that enum |
+| `result<T>` | Success and failure |
+| Integers or strings | A `default` arm is initially required |
+
+A default can cover outcomes left by explicit cases. Coverage is checked
+against the subject type, rather than assuming that a particular invocation
+will select an available arm. Adding an enum variant makes a match incomplete
+unless its existing default covers that variant.
+
+#### Result patterns
+
+`value(name)` binds the success payload; `error(name)` binds the error.
+These are binding patterns in an arm header. Both bindings are immutable and
+visible only inside their arm. They retain the ordinary payload ownership
+and lifetime rules, including the lifetime of borrowed strings and buffers.
+
+```gloin
+def value_or_negative_one(outcome: result<i32>) -> i32 {
+    return match outcome {
+        case value(answer) => answer;
+        case error(problem) => -1;
+    };
+}
+```
+
+For `result<void>`, `value()` selects success without binding a payload:
+
+```gloin
+def succeeded(outcome: result<void>) -> bool {
+    return match outcome {
+        case value() => true;
+        case error(problem) => false;
+    };
+}
+```
+
+Matching a result satisfies its handling requirement. Only the corresponding
+arm can receive a success or error payload. Matching cannot expose inactive
+storage or allow mutation to preserve an obsolete proof about a result binding.
+
+#### Labels, types and control flow
+
+Switch subjects may be integers, booleans, strings or payloadless enums. Match
+also accepts built-in results. Labels must be compile-time constants of the
+subject type or qualified variants of that enum. Strings compare counted bytes,
+including embedded NUL bytes. Equivalent constants are duplicate labels.
+Runtime bindings and function calls cannot serve as labels.
+
+Default must be last. A default after complete finite coverage is unreachable
+and rejected. An empty switch evaluates its subject and continues. Definite
+initialization and return checking merge continuing paths, including the
+unmatched path for a non-exhaustive switch.
+
+Every match arm is an expression followed by a semicolon. A contextual binding,
+argument or return type determines the output when available; otherwise the
+first arm establishes it. Existing pointer/slice capability conversions apply.
+Contextual array initializers and `zeroed` may appear in arms. Void values are
+rejected. Match itself is not available in a constant initializer.
+
+For a named result subject, an explicit success/error arm proves corresponding
+member access inside that arm. Default supplies no binding or proof. Matching
+handles the subject, but does not establish success afterward. Reassignment
+invalidates the previous handling and proof. Nested result types remain
+unsupported. Match adds no lifetime extension or ownership transfer.
+
+#### Implementation boundary
+
+Grouped cases, ranges, guards, payload-bearing enums, `break`, `continue`, and
+multi-statement match arms are unsupported. A block-valued arm needs a separate
+way to produce a value; no such spelling is defined.
+
+Checked dispatch retains source types in `gloin.switch` and `gloin.match`.
+Match regions terminate with typed `gloin.match_yield`; result extraction uses
+existing GloinIR result operations. Verification checks keys, domain coverage,
+destinations, result types and the source-type boundary before lowering expands
+dispatch to branches and value joins. String matching uses bounded byte
+comparisons. No jump-table or specialized lookup performance is promised.
+
 ### Functions, calls, returns, and entry points (SPEC-014)
 
 Core functions have explicitly typed, immutable scalar value parameters. Parameter
@@ -861,7 +1010,7 @@ tests or turn unimplemented features into expected successes.
 | `defer` | Function-exit LIFO calls with registration-time argument capture (SPEC-027). |
 | Arenas | Initialized-value allocation through `@arena` / `arena.GeneralArena` (SPEC-028). |
 | Local modules | SPEC-029: file-relative imports and explicit exports. `#package` imports remain deferred (SPEC-044). |
-| Generic types/functions, enums, `result`/`error` | Deferred (SPEC-031 through SPEC-034); the proposed `result`/`error` contract below is not implemented. Capitalization must not decide grammar. |
+| Generic types/functions, enums, `result`/`error` | Deferred from the first releases (SPEC-031 through SPEC-034). Later versions implement explicit generics, payloadless enums and built-in results/errors; see the implemented contracts below. Capitalization does not decide grammar. |
 | Fixed arrays, slicing, and other collection syntax | Deferred from the 0.0.1/0.0.2 releases (SPEC-035). Version 0.0.3 supports fixed arrays with `[T; N]` and `{...}`; `u8[1024]`, bracket literals, and slices remain unsupported. |
 | `for ... in ...`, `..`, `break`, `continue` | Deferred (SPEC-036); lex as reserved syntax and diagnose unsupported use. |
 | Endian spellings, custom-width integers, packed layouts | Deferred (SPEC-037 through SPEC-039). |
@@ -869,88 +1018,80 @@ tests or turn unimplemented features into expected successes.
 | Implementation-only `spawn` and `await` | Reject for the first release; SPEC-040 decides whether to retain any later compatibility syntax. |
 | Native object/executable emission | Implemented for Apple Silicon macOS in SPEC-045; additional targets remain deferred. |
 
-## `result<T>` and `error` (SPEC-034; proposed, not implemented)
+## `result<T>` and `error` (SPEC-034; implemented)
 
-**Status:** This is a design record, not a description of a working compiler
-feature or a promise for a particular release. The current compiler does not
-accept the examples in this section. No `result`/`error` representation, runtime
-API, or flow analysis has been implemented or verified. Existing standard-library
-types such as `std.IntResult` and `io.IoResult` are ordinary structs with their
-own documented contracts; they are not instances of this proposed type.
+Built-in results and literal-message errors are available in 0.1.0. Development
+for 0.2.0 adds result matching and structured diagnostic codes. The
+[results guide](https://github.com/kubabialy/gloinc/blob/master/docs/results.md)
+documents implemented rules and limits; numbered guides retain released APIs.
 
-### Decisions made so far
-
-- Lowercase `result` and `error` are reserved language keywords. `result<T>` is
-  a built-in type form, and `error` is a built-in type. They are not ordinary
-  generic structs. Using lowercase alone does not make a user-defined type a
-  language primitive.
-- `result<T>` contains exactly one active outcome: a success value of type
-  `T`, or a failure of type `error`. A successful result has no active error;
-  a failed result has no active value. `result<void>` allows success without
-  a value. `result<error>` is rejected because it would make implicit return
-  wrapping ambiguous and has no useful distinction between its outcomes.
-- Functions choose whether to return a result. Inside a function declared to
-  return `result<T>`, `return value;` wraps a `T` as success and `return err;`
-  wraps an `error` as failure. For `result<void>`, `return;` is success. There
-  is no public `result` constructor or propagation shorthand in this design.
-- A failed result can be forwarded explicitly: inspect `x.erroneous`, then
-  `return x.error;` from a function whose return type is a compatible result.
-  Merely testing `x.erroneous` is not permission to read the wrong outcome.
-- Results cannot be silently discarded. Checked semantic analysis must require
-  callers to handle or explicitly forward a returned result. Reading `x.value`
-  is permitted only on a control-flow path proven successful; reading
-  `x.error` is permitted only on a path proven failed. If a result is reassigned,
-  any proof about its old outcome is invalid. A branch that checks failure but
-  can fall through does not prove success afterward.
-- The initial error constructor takes a **string literal**, illustrated as
-  `errors.New("message")`. The message has static storage: constructing an
-  error does not implicitly allocate or borrow a runtime string with an
-  uncertain lifetime. The message visible to the program is the same in debug
-  and release builds. Optional diagnostic context, such as the creation site,
-  may be removed in a production build only if doing so does not change
-  program-visible behavior.
-
-The following is **proposed syntax, not currently compilable**. The `errors`
-module import spelling and constructor placement still need an API decision.
+- Lowercase `result` and `error` are reserved keywords. A `result<T>` contains
+  exactly one active success value or error. `result<void>` has no success
+  payload; `result<error>` is rejected.
+- In a result-returning function, returning `T` wraps success; returning `error`
+  wraps failure. `return;` succeeds for `result<void>`. There is no public result
+  constructor, propagation shorthand or direct whole-result forwarding.
+- Bind and check results before accessing their payload. `.erroneous` is a bool;
+  `.value` requires a proven success path and `.error` a proven failure path.
+  Every result binding/parameter must be handled on each scope exit; result
+  calls cannot be discarded. Direct `if`/`unless` tests establish proofs;
+  stored booleans and compound conditions do not. Reassignment invalidates
+  proofs. Results behind pointers, in arrays/slices, or in struct fields are
+  currently rejected. Loop exit proofs are conservative.
+- Explicit failure forwarding checks `attempt.erroneous` then returns
+  `attempt.error`. Development match uses exhaustive `value(name)` and
+  `error(problem)` arms, or `value()` for a void payload. Bindings are immutable
+  and local to their arm. Matching does not imply success afterward.
+- `error("literal message")` constructs an error with static string storage and
+  no allocation. Development also accepts `error("literal message", code,
+  os_error)`, with exactly two additional `i32` expressions evaluated once,
+  left to right. The message remains a string literal. Fields are read-only:
+  `message: string`, `code: i32`, `os_error: i32`. One-argument construction sets
+  both codes to zero (unspecified); zero codes never mean success. Code
+  namespaces belong to individual APIs, and native errno numbers are
+  platform-specific. Reading `.os_error` does not query current errno.
+- Copying, forwarding and matching preserve the error fields without allocation
+  or ownership transfer. Payloads retain their normal lifetimes. There is no
+  dynamic error message, source-location or stack-trace payload yet; debug and
+  production expose the same fields. Partial I/O progress belongs in explicit
+  I/O state, not in `error` or an inactive success payload.
+- Typed `!gloin.error` and `!gloin.result<T>` survive through GloinIR until the
+  checked signature/storage boundary. Dedicated construction and access ops
+  verify source types and layouts. The development error layout is a static
+  string descriptor followed by two i32 fields; it is not a promised foreign ABI.
+  Rebuild generated objects together when changing compiler versions.
 
 ```gloin
 def parse_number() -> result<i32> {
-    return errors.New("Invalid number");
+    return error("invalid number", 1, 0);
 }
 
 def use_number() -> result<i32> {
     def parsed: result<i32> = parse_number();
-    if parsed.erroneous {
-        return parsed.error;
-    }
+    if parsed.erroneous { return parsed.error; }
     return parsed.value + 1;
 }
 ```
 
-If the error branch returns, the compiler can prove that `parsed.value` is
-accessed only after success. If that branch merely logs and continues, the
-access must be rejected. `result<void>` has no `.value` to read.
-
-### Rules still to decide before implementation
-
-- The exact grammar and namespace for `errors.New`, and whether other error
-  constructors or error categories will exist. Literal-only construction
-  cannot include a runtime value in a message; no dynamic-message API is
-  currently promised.
-- The precise static rule for a result stored in a variable but never
-  inspected, forwarded, or otherwise consumed, including branches, aliases,
-  field storage, and loops. The requirement to handle results does not yet
-  specify every accepted program.
-- Whether returning an entire `result<T>` from another result-returning
-  function is allowed. Explicit forwarding via `x.error` is agreed; automatic
-  propagation and `?` syntax are not.
-- Error value equality, copying, lifetime, optional debug-context fields,
-  binary layout/ABI, and behavior across module or foreign-function
-  boundaries. Diagnostic context must never silently change the stable
-  message or introduce an undocumented allocation.
-- How built-in results interact with existing standard-library result structs,
-  `defer`, and future concurrency APIs. No automatic migration or conversion
-  is specified.
+The planned public status-wrapper migration is complete in development. Math, bounded random
+sampling and every fallible `@fs` API use built-in results. All five former
+filesystem result structs are removed. Paths return `result<string>`, metadata
+`result<fs.Metadata>`, opening `result<fs.Directory>`, and directory iteration
+`result<fs.DirectoryRead>`. Successful reads have `end: bool` and `name: string`;
+normal end succeeds with `end = true` and a static empty name. Mutations and
+directory close return `result<void>`. Filesystem errors preserve `@status`
+categories and native errno, including the symlink and workspace helpers.
+Directory close consumes its handle even when it fails. Message-only error
+constructors retain zero codes; successful outcome records remain ordinary values. File/stream transfers now return `result<void>` with explicit caller-owned
+progress state; empty EOF succeeds for line/chunk/direct reads. Process text
+queries return `result<string>`. Partial progress belongs in I/O state, never on
+`error`. Fallible string operations also use built-in results; cursor advancement
+returns ordinary `TextItem` with an explicit end flag. Std input, numeric parsing,
+formatting and fallible conversions also use built-in results; infallible
+conversions return plain numbers. The six fallible time calls return built-in
+results with category codes and native clock errno; both time wrappers are
+removed. See the
+[0.2.0 development record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md).
 
 ## Fixed arrays (SPEC-035a; 0.0.3)
 
@@ -1162,20 +1303,21 @@ def main() -> i32 {
 
 ### Standard input and integer conversions (SPEC-030)
 
-The public functions and result structs below are ordinary declarations in
-`stdlib/std.gloin`, which imports `@arena`. `print` and `println` retain their
+The public functions below are ordinary declarations in `stdlib/std.gloin`,
+which imports `@arena` and `@status`. Version 0.2.0 uses built-in results. `print` and `println` retain their
 single-string signatures; numeric formatting is always explicit.
 
 | API | Result |
 | --- | --- |
-| `std.input(memory: &arena.GeneralArena, max_bytes: u64)` | `std.InputResult { status: i32, value: string }` |
-| `std.to_int(value: string)` | `std.IntResult { status: i32, value: i32 }` |
-| `std.to_string(memory: &arena.GeneralArena, value: i32)` | `string` |
+| `std.input(memory: &arena.GeneralArena, max_bytes: u64)` | `result<std.InputLine>`; successful `InputLine { end: bool, value: string }` |
+| `std.to_int(value: string)` | `result<i32>` |
+| `std.to_string(memory: &arena.GeneralArena, value: i32)` | `result<string>` |
 
-Result fields are public and immutable. The status constants exported by `@std`
+InputLine fields are public and immutable; result payload access requires a success proof. The status constants exported by `@std`
 are `OK = 0`, `END = 1`, `INVALID = 2`, `OVERFLOW = 3`, `IO_ERROR = 4`,
-`TOO_LONG = 5`, and `NO_MEMORY = 6`. These are i32 constants, not enums or generic
-`Result` values; those type features retain their later SPEC tasks.
+`TOO_LONG = 5`, and `NO_MEMORY = 6`. These i32 compatibility aliases retain their
+values. Failure categories live in `.error.code`; `.os_error` is zero because
+the native stdin API does not capture errno. Failure has no readable line.
 
 The caller supplies the owning arena explicitly. Successful input and formatted
 strings are counted, non-owning views over its bytes and become invalid on
@@ -1184,7 +1326,7 @@ lifetime or copy bytes. There is no implicit cleanup or per-string free. Registe
 arena cleanup before deferred uses so LIFO cleanup keeps the arena alive.
 
 `input` attempts `max_bytes + 1` zero-initialized bytes before reading stdin.
-Unrepresentable size or allocation failure returns `NO_MEMORY`, an empty value,
+Unrepresentable size or allocation failure returns an error with `NO_MEMORY`
 and consumes no input. Every attempted buffer remains in the arena until reset
 or free, including on EOF/error. Callers may reset after consuming a line.
 Input consumes one line through LF or EOF, removing LF and one immediately
@@ -1192,12 +1334,14 @@ preceding CR. Other CR bytes, embedded NULs, UTF-8, and non-UTF-8 bytes are pres
 The byte limit counts payload after line-ending removal, not Unicode characters.
 Runtime strings therefore do not guarantee UTF-8; source syntax still does.
 
-An empty line succeeds with `OK` and an empty value. EOF before any new line byte
-returns `END`; a final unterminated nonempty line succeeds once. A zero limit
+An empty line succeeds with `end=false` and empty text. EOF before any new line
+byte repeatedly succeeds with `end=true` and static empty text; a final
+unterminated nonempty line succeeds once. The compiler requires result handling,
+but no end proof is needed to read the valid empty text. A zero limit
 accepts only empty payload. Oversized input is drained through LF/EOF and returns
 `TOO_LONG`; the next call starts on the next line. Read failure returns `IO_ERROR`,
-even while draining. Every non-OK input result has the static empty string value,
-never a partial line. Consumed input is not rolled back. Input itself prints
+even while draining. A failed input result has no readable success payload or
+partial line. Consumed input is not rolled back. Input itself prints
 nothing; output calls flush prompts before reading. Callers explicitly choose
 how statuses affect control flow and return values.
 
@@ -1206,17 +1350,18 @@ ASCII digits, optional sign and leading zeroes, and range
 `[-2147483648, 2147483647]`. It allocates nothing. It neither trims whitespace nor
 accepts radix prefixes, separators, fractions, exponents, or NUL terminators.
 Malformed syntax returns `INVALID`; valid decimal text outside the range returns
-`OVERFLOW`. Malformed syntax takes precedence if both occur. Failures always
-return value zero; successful zero is distinguished by `OK`.
+`OVERFLOW`. Malformed syntax takes precedence if both occur. Failure exposes only
+an error; zero can succeed. `parse_i32` and `parse_i32_checked` are equivalent
+aliases including messages and codes.
 
 `to_string` allocates 12 zeroed arena bytes and returns locale-independent decimal
 ASCII with only necessary digits and a minus for negative values. Zero is `"0"`;
 minimum i32 is supported without signed overflow. The buffer has a trailing NUL
-excluded from the string length. Allocation failure traps without unwinding,
-matching `GeneralArena.alloc`; the function returns a string, not an error result.
+excluded from the string length. Allocation failure now returns an error with
+NO_MEMORY; `to_string` forwards the canonical `format_i32` result.
 No conversion/output function prints an implicit return value. Wider integers,
 floats, booleans, interpolation, and printf-style arguments are not supported by
-these i32 conversion functions. General exceptions/generic results remain deferred.
+these i32 conversion functions; separate numeric APIs cover other widths.
 
 Variable-length library buffers use `GeneralArena.alloc_bytes(size: u64) -> *u8`
 and `try_alloc_bytes(size: u64) -> *u8`. They request alignment-1 storage and zero
@@ -1254,12 +1399,13 @@ Borrowed views require their source storage to remain live and unchanged.
 
 `@status` is a dependency-free module defining `OK=0`, `END=1`, `INVALID=2`,
 `OVERFLOW=3`, `IO_ERROR=4`, `TOO_LONG=5`, `NO_MEMORY=6`, and `OUT_OF_RANGE=7`
-as i32 constants. Existing `std` constants remain compatible aliases. Concrete
-`strings.ByteResult { status: i32, value: u8 }`,
-`strings.StringResult { status: i32, value: string }`, and
-`strings.FindResult { found: bool, offset: u64 }` expose outcomes explicitly.
-Failed byte/string results contain zero/static empty text; an absent match has
-`found=false, offset=0`. Callers must inspect status/found, not the payload alone.
+as i32 constants. Existing `std` constants remain compatible aliases. In the
+development library after 0.1.0, fallible string APIs return built-in results;
+the former `ByteResult` and `StringResult` are removed. A failed result has no
+readable zero/empty payload. Errors carry `@status` categories and OS code zero.
+`strings.FindResult { found: bool, offset: u64 }` remains an ordinary infallible
+search outcome; absent means `found=false, offset=0`. Check `found` to distinguish
+absence from a match at zero; the compiler does not require a proof for it.
 
 | Function | Contract | Worst-case time; allocation |
 | --- | --- | --- |
@@ -1267,8 +1413,8 @@ Failed byte/string results contain zero/static empty text; an absent match has
 | `is_empty(text) -> bool` | Length is zero | O(1); none |
 | `equal(a, b) -> bool` | Exact counted-byte equality | O(min(n,m)); none |
 | `compare(a, b) -> i32` | Unsigned lexicographic order, exactly -1/0/1; shorter equal prefix sorts first | O(min(n,m)); none |
-| `byte_at(text, index: u64) -> ByteResult` | OK iff index < length, otherwise OUT_OF_RANGE | O(1); none |
-| `slice_bytes(text, start: u64, length: u64) -> StringResult` | Borrowed view; require start <= size and length <= size-start, otherwise OUT_OF_RANGE | O(1); none |
+| `byte_at(text, index: u64) -> result<u8>` | Success iff index < length, otherwise OUT_OF_RANGE | O(1); none |
+| `slice_bytes(text, start: u64, length: u64) -> result<string>` | Borrowed view; require start <= size and length <= size-start, otherwise OUT_OF_RANGE | O(1); none |
 | `starts_with(text, prefix) -> bool` | Empty prefix always matches | O(m); none |
 | `ends_with(text, suffix) -> bool` | Empty suffix always matches | O(m); none |
 | `find(text, needle) -> FindResult` | First match; empty needle matches offset zero | O(1+n*m); none |
@@ -1276,7 +1422,7 @@ Failed byte/string results contain zero/static empty text; an absent match has
 | `trim_start_ascii(text) -> string` | Remove leading ASCII whitespace; borrowed view | O(n); none |
 | `trim_end_ascii(text) -> string` | Remove trailing ASCII whitespace; borrowed view | O(n); none |
 | `trim_ascii(text) -> string` | Remove both ends; borrowed view | O(n); none |
-| `copy(memory: &arena.GeneralArena, text) -> StringResult` | Independent arena bytes on OK, NO_MEMORY on allocation failure | O(n) byte work plus arena allocation; n requested bytes |
+| `copy(memory: &arena.GeneralArena, text) -> result<string>` | Independent arena bytes on success, NO_MEMORY on allocation failure | O(n) byte work plus arena allocation; n requested bytes |
 
 Here n is the first text's byte length and m the second's. Constant overhead is
 implicit in O(n) bounds. Whitespace is exactly bytes 9–13 and 32. Slicing may cut
@@ -1284,13 +1430,19 @@ a UTF-8 sequence. Empty slices at the end are valid; bounds checks must not add
 start and length before validating them. Search is a simple bounded scan, not a
 linear-time promise. Comparison/equality are not constant-time security APIs.
 
-Empty copy returns OK with static empty text, without inspecting/allocating from
+Empty copy succeeds with static empty text, without inspecting/allocating from
 the arena. Nonempty copy requires a live arena, requests exactly n initialized
 bytes, and copies the payload without a terminator. Arena block overhead and
-retained capacity follow SPEC-028. Failure returns static empty text and does
-not change the source. Copying into the source's arena is allowed, but resetting
+retained capacity follow SPEC-028. Failure exposes only its error and does not
+change the source. Copying into the source's arena is allowed, but resetting
 that arena invalidates both; use a different arena for independent lifetime.
 Successful destination bytes remain valid until destination reset/free.
+
+`byte_at_checked` and `slice_bytes_checked` remain aliases with the same result
+types, bounds and codes. Byte bounds use `error("string byte index is out of range",
+status.OUT_OF_RANGE, 0)`; slice bounds use `"string byte range is out of bounds"`
+with that code; copy allocation failure uses `"cannot allocate string"` with
+`NO_MEMORY`. Result construction and payload access use typed GloinIR operations.
 
 Only canonical `@strings` source can use its private descriptor-length, checked
 byte-load, checked borrowed-slice, and copy primitives. Even private byte/slice
@@ -1309,36 +1461,40 @@ bytes; NUL and invalid UTF-8 remain data. All new public functions/methods docum
 examples, failures, ownership, worst-case time, and allocation costs at their
 definitions and in [the text construction guide](https://github.com/kubabialy/gloinc/blob/master/docs/text-construction.md).
 
-`SplitCursor.create(text, delimiter) -> SplitCursorResult { status: i32,
-value: SplitCursor }` borrows both arguments without allocating. An empty delimiter
-returns INVALID; otherwise OK. `next(self: &SplitCursor) -> StringResult` returns
-each borrowed token with OK and finally repeated END/empty text. Splitting uses
-leftmost nonoverlapping delimiters, preserving leading, adjacent, and trailing
-empty tokens. Empty input yields one empty token. Invalid cursors return INVALID
-from next. Each call scans at most the remaining input times delimiter length;
+In 0.2.0,
+`SplitCursor.create(text, delimiter) -> result<SplitCursor>` borrows both
+arguments without allocating. An empty delimiter fails with `INVALID`, without
+a cursor payload. `next(self: &SplitCursor) -> TextItem` is infallible for a
+valid cursor. `TextItem { end: bool, value: string }` has read-only fields;
+ordinary items have `end=false`, and exhaustion repeatedly returns `end=true`
+with empty text. The compiler does not require an end proof to read that valid
+text. Splitting uses leftmost nonoverlapping delimiters, preserving leading,
+adjacent, and trailing empty tokens. Empty input yields one empty token. Private
+cursor state cannot be constructed or altered by applications; dangling or forged
+storage is outside the contract. Each call scans at most the remaining input times delimiter length;
 complete traversal is O(1+n*m), with O(1) auxiliary space and no allocation.
 
 `LineCursor.create(text) -> LineCursor` borrows input without allocating.
-`next(self: &LineCursor) -> StringResult` returns lines with OK, removes LF and
+`next(self: &LineCursor) -> TextItem` infallibly returns lines with `end=false`, removes LF and
 one immediately preceding CR, and preserves a final unterminated line including
 any standalone CR. Empty input yields no lines; terminal LF adds no extra line.
-END/empty text repeats after exhaustion. Complete traversal is O(n) byte work,
+`end=true`/empty text repeats after exhaustion. Complete traversal is O(n) byte work,
 O(1) auxiliary space, and no allocation. Cursor constructors take O(1). Copying
 either cursor copies its position independently, but never copies/extends the
 lifetime of its borrowed bytes. Previously returned views remain valid while
 the original bytes remain live and unchanged.
 
-The following functions return `StringResult` and require an explicit u64 output
+The following functions return `result<string>` and require an explicit u64 output
 limit: `concat(memory, a, b, max_bytes)`, `repeat(memory, text, count: u64,
 max_bytes)`, `replace_all(memory, text, needle, replacement, max_bytes)`,
 `lower_ascii(memory, text, max_bytes)`, and `upper_ascii(memory, text, max_bytes)`.
 Here memory is `&arena.GeneralArena` and text arguments are strings. Each
 nonempty successful result is an independent allocation of exactly the output
 byte count, with no terminator; lifetime ends on destination reset/free.
-Empty output returns OK/static empty text without touching the arena.
+Empty output succeeds with static empty text without touching the arena.
 NO_MEMORY reports allocation failure; TOO_LONG reports exceeding max_bytes,
 including an output count that cannot fit u64. Checks avoid arithmetic overflow
-and precede allocation/writes. Any error result contains static empty text.
+and precede allocation/writes. Failure has no readable string payload.
 
 Repeat with zero count or empty input is empty, even with a huge other argument.
 Replacement rejects an empty needle with INVALID before other checks. Matches
@@ -1352,34 +1508,44 @@ O(1+n*m+output size), using a sizing pass followed by a filling pass. All use
 O(1) auxiliary space, plus output and arena overhead. Arena allocation cost is
 additional as in SPEC-028. Nonempty output requires a live destination arena.
 
-`StringBuilder.create(memory, capacity: u64) -> BuilderResult { status: i32,
-value: StringBuilder }` creates a fixed-capacity builder or returns NO_MEMORY
-with an invalid handle. It allocates one initialized state object first, then
+`StringBuilder.create(memory, capacity: u64) -> result<StringBuilder>` creates
+a fixed-capacity builder or fails with NO_MEMORY, with no readable handle.
+It allocates one initialized state object first, then
 capacity zeroed bytes if capacity is nonzero. Buffer allocation failure retains
 the state object's arena space until reset/free; there is no rollback. A zero
 capacity builder still allocates state. Construction costs O(1+capacity) byte
 work plus up to two arena allocations. Builder copies alias the complete state,
 including length. Reset/free of the owning arena invalidates every alias.
 
-- `append(self: &StringBuilder, text) -> i32`: OK on complete append, TOO_LONG if
+- `append(self: &StringBuilder, text) -> result<void>`: success on complete append, TOO_LONG if
   insufficient remaining capacity. Checks precede writes; failure leaves length
   and contents unchanged. O(1+text size), no allocation; empty append succeeds.
-- `append_byte(self: &StringBuilder, byte: u8) -> i32`: append one arbitrary byte
+- `append_byte(self: &StringBuilder, byte: u8) -> result<void>`: append one arbitrary byte
   or return TOO_LONG without mutation. O(1), no allocation.
 - `clear(self: &StringBuilder) -> void`: set shared length to zero, retaining
   storage. O(1), no allocation, no secure erasure of previous bytes.
 - `byte_length(self: &const StringBuilder) -> u64` and
   `capacity(self: &const StringBuilder) -> u64`: O(1), no allocation.
-- `to_string(self: &const StringBuilder, memory) -> StringResult`: independent
+- `to_string(self: &const StringBuilder, memory) -> result<string>`: independent
   snapshot under the existing copy contract; O(length) byte work plus allocation,
   exactly length requested bytes (none for empty). Source stays unchanged on
   allocation failure. A snapshot survives builder reuse; surviving source arena
   reset/free requires a different destination arena.
 
-There is no borrowed public view or automatic growth/free. Failed-construction
-handles trap on method use through their null state; non-null dangling handles
-remain a manual lifetime error. Mutating methods require writable receivers.
+There is no borrowed public view or automatic growth/free. Failed construction
+exposes only an error; successful handles become dangling after arena reset/free,
+which remains a manual lifetime error. Mutating methods require writable receivers.
 Private state/buffer fields cannot be accessed or constructed by callers.
+
+Each append result must be handled. A later failed append does not roll back
+earlier successful appends. All errors use OS code zero and static messages:
+`"split delimiter must not be empty"` and `"replacement needle must not be empty"`
+use INVALID; `"string exceeds byte limit"` and `"string builder capacity exceeded"`
+use TOO_LONG; `"cannot allocate string"` and `"cannot allocate string builder"`
+use NO_MEMORY. Error construction allocates nothing. The former `SplitCursorResult`,
+`BuilderResult` and `StringResult` are removed. Algorithms, allocations, native
+runtime ABI and ownership rules retain their contracts. Results and ordinary
+items pass through the existing typed GloinIR result/struct operations.
 
 Three additional `@strings`-only primitives provide a private buffer view,
 checked byte store, and checked counted write. Stores/writes validate unsigned
@@ -1393,12 +1559,10 @@ string API, or generic feature is introduced.
 ### Numeric library (SPEC-030c)
 
 Ordinary `std.gloin` source defines the APIs in [the numeric guide](https://github.com/kubabialy/gloinc/blob/master/docs/numbers.md).
-Existing `to_int`, trapping `to_string`, input, and string-only output contracts
-remain unchanged. New parse and conversion calls return concrete status/value
-structs: IntResult (i32), I64Result, U64Result, F32Result, F64Result, BoolResult.
-New fallible format calls return FormatResult with a string value. Every failed
-numeric payload is zero/false (positive floating zero); failed text is static
-empty text. Shared statuses add INEXACT=8 and UNDERFLOW=9. They are available
+In 0.2.0, parsers and fallible conversions return built-in
+`result<T>` for their named numeric/bool type. Numeric formatting returns
+`result<string>`, including legacy `to_string`. The old seven numeric wrappers
+and InputResult are removed. Failure has no readable zero/false/empty payload. Shared statuses add INEXACT=8 and UNDERFLOW=9. They are available
 through `@status` and new std aliases; existing values remain stable.
 
 `parse_i32`, `parse_i64`, `parse_u64`, `parse_f32`, `parse_f64`, and `parse_bool`
@@ -1420,11 +1584,11 @@ one uncounted NUL. Integers use canonical decimal. Floats use locale-independent
 shortest round-trip decimal, lowercase e for scientific notation, explicit
 exponent sign and at least two exponent digits; negative zero formats as -0.
 There is no implicit .0 suffix. `format_bool(bool) -> string` returns static
-`true`/`false`, with no allocation or failure. Other formatters return FormatResult;
+`true`/`false`, with no allocation or failure. Other formatters return `result<string>`;
 NO_MEMORY is recoverable. Results borrow the supplied arena until reset/free.
 
 `format_f32_fixed(memory, value: f32, precision: u32)` and
-`format_f64_fixed(memory, value: f64, precision: u32)` return FormatResult with
+`format_f64_fixed(memory, value: f64, precision: u32)` return `result<string>` with
 exactly precision digits after the decimal point (no point for zero precision),
 rounded nearest/ties-even. Precision must be 0..18; INVALID is returned before
 allocation otherwise. They request 64/352 bytes including NUL. These bounds
@@ -1433,7 +1597,9 @@ keeps its minus. Native formatting rejects non-finite arguments with INVALID;
 valid Gloin programs cannot produce them. Fixed-width formatting has bounded
 O(1) work/storage plus arena allocation; retained allocation sizes are explicit.
 
-Named conversions return the corresponding concrete result without allocation:
+Named conversions allocate nothing. Fallible forms return built-in results;
+`i64_from_i32` returns plain i64 and the rounded integer-to-f64 forms return
+plain f64, since their fixed input ranges cannot overflow f64:
 
 - `i64_from_i32`, `i32_from_i64`, `u64_from_i64`, `i64_from_u64`: exact integral
   conversion; widening always succeeds, out-of-range narrowing/signedness changes
@@ -1454,8 +1620,10 @@ Named conversions return the corresponding concrete result without allocation:
 Every conversion takes only its value; type suffixes determine input/output.
 All have O(1) time and auxiliary storage and use the core's nearest/ties-even
 execution environment. Native non-finite inputs return INVALID. Safe range
-checks precede any native float-to-integer cast. No exception, trap, automatic
-printing, or implicit conversion is used for these recoverable errors.
+checks precede any native float-to-integer cast. No automatic printing or implicit propagation is used for these recoverable
+errors. The [numeric guide](https://github.com/kubabialy/gloinc/blob/master/docs/numbers.md#diagnostics) records exact messages and category codes. OS codes are zero.
+Results use typed GloinIR operations; exact i32-to-i64 widening retains
+`gloin.exact_int_widen`. Native runtime ABIs are unchanged.
 
 Canonical `@std` alone may invoke the new typed private primitives. Native calls
 use scalar values and explicit output pointers, never native aggregate returns;
@@ -1467,87 +1635,89 @@ round trips, allocation failure, external execution, and installed documentation
 
 ### Streams and files (SPEC-030d)
 
-`@io` is ordinary [io.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/io.gloin) source with concrete File, Stream,
-IoResult, FileResult, ReadResult, WriteResult, and MessageResult types. Complete
-signatures, examples, costs, and error precedence are in [the I/O guide](https://github.com/kubabialy/gloinc/blob/master/docs/io.md).
-Seven private typed native primitives provide host operations; only canonical
-`@io` may call them. Native ABIs use scalar returns and explicit output pointers.
+`@io` is ordinary [io.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/io.gloin)
+source. In 0.2.0, every fallible call returns a built-in result:
+open methods return `result<File>`, diagnostic formatting `result<string>`, and
+close/flush/transfers `result<void>`. The six former I/O result structs are removed.
+Typed result/struct operations pass through GloinIR to the existing native ABI;
+public allocation, lifetime and progress policy remains Gloin code. Full
+signatures, examples and costs are in [the I/O guide](https://github.com/kubabialy/gloinc/blob/master/docs/io.md).
 
-`io.stdin()`, `io.stdout()`, and `io.stderr()` produce borrowed Stream handles
-without allocation. Standard streams retain host buffering and share position
-with the legacy `std` routines, whose contracts remain unchanged. Stream exposes
-read/write/flush and is_open, but no close. I/O methods require mutable receivers;
-is_open and File.stream allow read-only receivers. Stdin is read-only; stdout
-and stderr are write-only. Wrong-direction operations return INVALID.
+Transfers take a final caller-owned state pointer. `ReadState` has mutable
+`value: string` and `end: bool`; `ByteReadState` has `read: u64` and `end: bool`;
+`WriteState` has `written: u64`. Each type provides `empty()`. Every call resets
+state before validation, including closed/wrong-direction/invalid-bound cases.
+State is per call, with no category/errno and no retained state pointer. It must
+not overlap the handle, metadata, allocator or input/output bytes. Save needed
+counts or views before reuse. State reset does not free arena storage.
 
-`File.open_read`, `File.create_new`, `File.open_truncate`, and `File.open_append`
-take an explicit metadata arena and counted path. Empty/NUL-containing paths are
-INVALID before allocation or filesystem access. Metadata allocation precedes the
-native open, so its failure cannot create or truncate a file. Exclusive create
-uses native exclusivity, not an existence precheck. Owned streams are unbuffered;
-opening temporarily allocates a terminated native path copy and retains native
-FILE state until close. Metadata retained after a failed open is reclaimed with
-the arena. File contents preserve all bytes, including NUL.
+Results must be checked. State fields remain independently readable because
+partial progress is valid even on failure; they do not prove success. Errors
+carry static messages, library categories and native errno, never progress.
+ENOENT/ENOTDIR map to NOT_FOUND, EACCES/EPERM to PERMISSION_DENIED, EEXIST to
+ALREADY_EXISTS, ENOMEM to NO_MEMORY, other failures to IO_ERROR. Native failures
+fall back to EIO when errno is absent; validation/arena failures use native code
+zero. Diagnostic text is explanatory rather than a stable classification key.
 
-File copies and streams obtained by File.stream alias one arena-owned control
-record and one cursor. File.close clears the shared native handle and consumes
-it exactly once, including on close failure. Subsequent alias operations and
-repeated close return CLOSED. Failed opens supply closed File values. Close
-must occur before owner arena reset/free; arena cleanup does not close files.
-All metadata aliases expire with that arena. A separate scratch arena supports
-bounded read loops. Deferred close discards its result; check an explicit close
-when output success matters. No borrow checker, reference count, automatic file
-destruction, implicit flush on write, or implicit filesystem rollback is added.
+Standard streams are borrowed, allocation-free handles with native buffering and
+shared position; Stream cannot close. File opens allocate shared arena metadata
+before native creation/truncation. Invalid empty/NUL paths fail before allocation
+or effects. Exclusive create uses native exclusivity; append follows native end
+semantics. Open uses a temporary terminated path and native FILE storage. Owned
+files are unbuffered. File copies and borrowed streams share cursor/close state.
+Close invalidates every alias before the native call, including on error; repeat
+close fails CLOSED/0. Failed opens have no dummy File. Owner arena must outlive
+close and all aliases. No automatic destructor or borrow checker is introduced.
+A deferred helper must bind/check close's result; bare deferred close is rejected.
 
-Both Stream and File provide read_line, read_chunk, and read_all with an explicit
-scratch arena and u64 max_bytes. Each valid call requests max_bytes+1 bytes,
-zeroed by the arena; one uncounted NUL is reserved. Requests above
-9223372036854775806 return NO_MEMORY before allocation. Allocation failure
-consumes nothing. Returned bytes and any retained prefix borrow scratch until
-reset/free; allocated storage is retained even on EOF/error.
+Line/chunk/all reads take `(arena, max_bytes, &ReadState)` and allocate one
+max_bytes+1 zeroed request, retained through EOF/failure until arena reset/free.
+Bounds above 9223372036854775806 fail NO_MEMORY; allocation failure consumes no
+input. Closed then direction then bound/allocation determine preflight precedence.
 
-- read_line strips LF/CRLF, preserves standalone CR, accepts final partial lines,
-  and returns END only for empty EOF. Oversized lines drain through LF/EOF then
-  return TOO_LONG/empty. I/O failure also returns empty; consumed bytes are lost.
-- read_chunk requires a positive bound. It reads up to that bound, potentially
-  blocking until enough bytes or EOF/error. Final partial EOF is OK; subsequent
-  empty EOF is END. I/O errors preserve the received prefix.
-- read_all returns OK even for empty EOF. At its bound it probes one byte, pushes
-  excess back, and returns TOO_LONG with the bound-sized prefix. It never drains
-  unbounded excess. A zero bound checks for empty input without losing a byte.
-  I/O errors preserve progress. The EOF probe may block.
+- Line strips LF/CRLF, preserves standalone CR, and accepts final unterminated
+  text. Empty EOF succeeds with end=true; empty line and partial final line have
+  end=false. Oversized lines drain through LF/EOF then fail TOO_LONG with empty
+  text. I/O line failures also expose empty text, after any consumed input.
+- Chunk requires a nonzero bound. Final partial EOF succeeds with end=false,
+  subsequent empty EOF with end=true. Errors preserve the received prefix.
+- All treats EOF as successful completion, including empty input; end stays
+  false. TOO_LONG retains the bound-sized prefix and leaves the next byte unread.
+  I/O errors retain received bytes. A zero bound detects nonempty input without
+  consuming its first byte.
+- Direct `read_into(destination, &ByteReadState)` needs a nonempty writable slice.
+  It allocates nothing, retains no view and writes only destination[..read].
+  Partial failure preserves count/bytes; preflight failures do not touch the buffer.
 
-Read work includes O(max_bytes) zeroing; line draining adds O(bytes consumed).
-Storage is bounded by the caller, independently of input length. Preflight order
-is closed handle, direction, bound, allocation. Native read/write error indicators
-are cleared for each new attempt; no automatic EINTR retry conceals progress.
+Arena views expire on scratch reset/free, independently of file close/later reads.
+Chunk/all cost O(max_bytes), including zeroing; lines cost O(max_bytes+consumed
+bytes). Oversized line draining can be unbounded; all's excess probe can block.
+Direct reads can block while filling storage. EOF/error indicators clear on retry;
+consumed bytes never roll back. No automatic EINTR retry conceals partial failure.
 
-write performs one native fwrite and may succeed short. write_all repeats short
-successful writes, stops on error, and reports zero progress as IO_ERROR/EIO.
-write_line performs write_all(text), then write_all(LF); failure before LF
-suppresses it. Every WriteResult reports bytes accepted, including partial
-progress and any LF. Writes allocate no Gloin storage and retain no input view;
-byte work is O(bytes accepted), plus blocking I/O. Host standard-stream buffering
-can allocate internally. Multi-call output, including append lines, is not atomic.
-Flush reports buffered errors and does not promise disk durability. Broken pipes
-return recoverable EPIPE through per-thread SIGPIPE masking; prior mask,
-disposition, and already-pending signals are preserved.
+String and byte writes take a final `&WriteState`. Single-write forms may succeed
+short; all forms retry short success and fail on error/no progress. Empty writes
+succeed on live writable streams. Line writes text then LF, summing both stages;
+text failure suppresses LF. Partial failure retains accepted count. No Gloin
+allocation, retained input or implicit flush occurs. Work is O(accepted bytes)
+plus blocking I/O. Retrying full input can duplicate a prefix. Line/append records
+are not atomic. Flush reports buffered delivery, not fsync/disk durability.
+The native SIGPIPE policy temporarily blocks on the calling thread, consumes a
+new EPIPE-related pending signal, preserves prior pending state and restores the
+mask; it does not change global signal disposition or legacy std output policy.
 
-Shared status values append NOT_FOUND=10, PERMISSION_DENIED=11, ALREADY_EXISTS=12,
-and CLOSED=13. Results carry errno for OS failures; library preflight/allocation
-failures carry zero. ENOENT/ENOTDIR map to NOT_FOUND, EACCES/EPERM to
-PERMISSION_DENIED, EEXIST to ALREADY_EXISTS, ENOMEM to NO_MEMORY; other OS errors
-map to IO_ERROR. No OS code is fabricated except EIO when stdio reports an error
-without errno. Error text is separate: error_message(&arena, code) reserves 256
-bytes for bounded localized text, or returns static "no OS error" for zero.
-Negative codes/failed lookup return INVALID, long messages TOO_LONG, and failed
-allocation NO_MEMORY. Diagnostic strings are not stable error categories.
+`error_message(arena, errno)` returns `result<string>`. Zero gives static
+"no OS error" without allocation; negative input fails INVALID. Other inputs
+reserve 256 bytes for a bounded localized message. Lookup failures use INVALID,
+TOO_LONG or NO_MEMORY with zero native code; the input errno is not repurposed as
+the lookup's error. Successful bytes borrow the arena. Work/storage is O(256)
+plus native lookup; unknown-code behavior is host-dependent.
 
-The maintained copier and filter examples verify bounded scratch reuse, separate
-stderr, binary data, exclusive creation, checked flush/close, and cleanup. Tests
-inject partial reads/writes, zero progress, permission, flush, and close errors;
-check metadata allocation before destructive opens and invalidated aliases; and
-exercise native, external LLVM, installed, and relocated execution.
+Tests cover state reset, partial text/direct transfers, suffix failure, close
+aliases, allocation-before-effects, result handling/proofs, GloinIR and native
+execution. The [copy](https://github.com/kubabialy/gloinc/blob/master/examples/io_copy.gloin)
+and [filter](https://github.com/kubabialy/gloinc/blob/master/examples/io_filter.gloin)
+examples demonstrate checked I/O and cleanup.
 
 ### Filesystem and process context (SPEC-030e)
 
@@ -1557,9 +1727,17 @@ provide concrete APIs documented with complete costs and examples in the
 operations handle metadata/mutations and host context; a guarded string-view
 primitive supports immediate arena copies. No generic dispatch is introduced.
 
+In 0.2.0, all fallible filesystem calls return built-in
+`result<T>`. Failure exposes no success payload. Errors carry `@status`
+categories in `code` and native errno in `os_error`; validation and arena
+allocation failures have zero native code. All five old filesystem result
+structs are removed. Process argument/environment/cwd queries also return
+`result<string>`; TextResult is removed.
+
 Path extraction is lexical and uses only `/` as a separator. basename/dirname
 ignore trailing separators; empty/no-parent cases yield `.`, all-separator roots
-yield `/`, and dirname removes only its final separator run. Results borrow input
+yield `/`, and dirname removes only its final separator run. They return
+`result<string>`; successful strings borrow input
 or static literals, with O(path bytes) work and no allocation. Dot components,
 backslashes, and interior separator runs are preserved. NUL gives INVALID.
 join(&arena, base, child, max_bytes) validates both inputs; absolute child replaces
@@ -1568,18 +1746,36 @@ Otherwise trailing base separators are reduced at the boundary before joining.
 No filesystem lookup, symlink resolution, or `..` normalization occurs. Bounds
 and overflow yield TOO_LONG before allocation. Ordinary joins allocate a prefix
 and final copy; root/single-side joins allocate once. Both retained requests and
-NO_MEMORY failures are explicit; outputs expire on arena reset/free.
+NO_MEMORY failures are explicit; outputs expire on arena reset/free. Join also
+returns `result<string>`; check success before reading the text.
 
-metadata(path) returns status/errno/kind/size from native lstat: FILE=1,
+metadata(path) returns `result<Metadata>` from native lstat. The success record
+has `kind: i32` and `size: u64`: FILE=1,
 DIRECTORY=2, SYMLINK=3, OTHER=4. Terminal symlinks are reported, including broken
 links; trailing separators retain host directory-resolution rules. Size is
-logical file bytes or link-target text bytes, zero for other kinds. Failed kind
-and size are zero. mkdir creates one directory with 0777 filtered by umask;
+logical file bytes or link-target text bytes, zero for other kinds. Failure has
+no readable kind/size payload. ENOENT and ENOTDIR map to NOT_FOUND, preserving
+the native errno; other failures are not absence. mkdir creates one directory with 0777 filtered by umask;
 remove_file unlinks a file/symlink itself and cannot remove directories;
 rename_replace uses native POSIX replacement rules, with no cross-filesystem
 copy fallback. Filesystem operations reject empty/NUL paths, preserve errno
 categories from SPEC-030d, and use temporary native terminated path copies freed
 on return. Queries do not conflate permission failures with missing paths.
+mkdir, remove_file, rename_replace, symlink, remove_dir and replace_file return
+`result<void>`; read_link, canonical_path and temp_dir return `result<string>`.
+
+`Directory.open(&owner, path)` returns `result<Directory>`. Owner holds shared
+metadata, while the native cursor requires explicit close before owner reset or
+free. Copies share close state. `next(&memory)` returns
+`result<DirectoryRead>`: an entry has `end = false` and an independent nonempty
+name copy in memory; normal end has `end = true` and a static empty name, with
+no allocation. The compiler proves result success, not the end flag. Names
+survive subsequent reads until their arena is reset/freed. Native order is
+unsorted, dot entries are skipped, and end is not permanently latched. A name
+copy failure consumes the native entry already read; retry cannot recover it.
+Failures expose no name payload. `close()` returns `result<void>` and consumes
+the native handle even on error; further reads/closes fail with CLOSED and zero
+native code. All aliases must respect the owner's lifetime.
 
 The CLI forwards only values after FILE --, preserving empty/raw bytes. Argument
 zero is the exact supplied source filename spelling; compiler flags are excluded.
@@ -1594,7 +1790,9 @@ bindings on every returning path. External runners see zero arguments unless the
 host uses the installed native push/pop scope API; it deep-copies C argument
 strings, requires same-thread LIFO cleanup, and never exposes host tool flags.
 
-process.arg_count() is O(1), allocation-free. arg(&arena, index:u64) gives
+process.arg_count() is O(1), allocation-free. arg/env/cwd return `result<string>`,
+with no readable text payload on failure. Errors retain categories; arg/env use
+zero native code and cwd preserves errno. arg(&arena, index:u64) gives
 OUT_OF_RANGE without allocation for absent indices and copies nonempty values
 with one exact-size arena request. env(&arena, name) rejects empty/NUL/equals names,
 distinguishes NOT_FOUND from OK/empty, and copies nonempty values immediately;
@@ -1604,7 +1802,7 @@ need no arena storage; other copies expire on arena reset/free. Environment
 mutation is externally coordinated, not globally snapshotted.
 
 cwd(&arena, max_bytes:u64) requests max_bytes+1 bytes for bounded native getcwd.
-It returns absolute host cwd or status/errno/empty text; too-small bounds are
+It returns `result<string>` with an absolute host cwd on success; too-small bounds are
 TOO_LONG/ERANGE, never truncation. Oversized bounds and failed allocation return
 NO_MEMORY. Storage remains until reset/free, including on native failure. There
 is no implicit chdir. Host environment and cwd remain process-wide resources.
@@ -1613,8 +1811,9 @@ The maintained file tool combines CLI options, cwd/join, metadata, binary copyin
 explicit cleanup, and missing/empty/populated environment labels. Tests cover
 native and external execution, argument ownership/isolation, exact CLI forwarding,
 filesystem errors, allocation failures, and installed/relocated execution from a
-different working directory. Directory traversal, recursion, subprocesses, and
-a general option parser remain follow-ups.
+different working directory. Directory traversal is demonstrated by
+[directory_walk.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/directory_walk.gloin).
+A public recursive-removal API and a general option parser remain follow-ups.
 
 
 ### Concrete numerical utilities (SPEC-030f)
@@ -1624,18 +1823,28 @@ concrete `min_T`, `max_T`, and `clamp_T` for i32/i64/u64/f32/f64; `abs_T` for
 signed integers and floats; PI/TAU constants for each float width; and f32/f64
 floor/ceil/trunc/round/sqrt/pow/exp/log/log10/sin/cos/tan/atan2/hypot functions.
 Min/max return their scalar type and select the first operand on equality.
-Clamps and absolute values return checked concrete results. All rounding and
+Clamps and absolute values return built-in `result<T>` in 0.2.0. All rounding and
 other floating functions return checked results of the input width; rounding
 retains that floating width and ties are away from zero. No implicit conversion,
 generics, arena storage, or hidden allocation is introduced.
 
-`math.I32Result`, `I64Result`, `U64Result`, `F32Result`, and `F64Result` have
-`status: i32` and a corresponding scalar `value`. Every failed result is zero
-(positive floating zero). Invalid clamp bounds or math domains use INVALID;
-minimum signed-integer abs and unrepresentable large float results use OVERFLOW;
-nonzero results rounded to zero use UNDERFLOW. Nonzero subnormals succeed.
-Approximate finite math does not report INEXACT. Ordinary arithmetic and checked
-conversion contracts are unchanged, including unary minus in typed initializers.
+Version 0.2.0 replaces the five concrete status/value structs with
+`result<i32>`, `result<i64>`, `result<u64>`, `result<f32>` and `result<f64>` for
+all 37 fallible functions. Min/max remain scalar. Each result must be handled;
+only a proven success exposes its numeric payload. Failures contain static
+errors and have no readable dummy zero. Exact messages distinguish reversed
+clamp bounds, minimum signed absolute overflow, floating domains, overflow,
+underflow and an unexpected private runtime status. The error type exposes no
+numeric category field yet. The guide lists every old/new signature and message.
+The published 0.1.0 API retains its historical status structs and zero payloads.
+
+Nonzero subnormals succeed. Approximate finite math does not report inexactness.
+Successful numeric values, domains, rounding and allocation costs are unchanged.
+Construction, propagation and matching pass through checked GloinIR result/error
+operations; native numeric status codes remain private to the source adapters.
+Numeric result payloads supply literal context in comparisons and arithmetic;
+the compiler still requires success proofs and rejects implicit conversions
+between differently typed operands.
 
 Angles are radians; atan2 argument order is (y,x), including signed-zero quadrants.
 Sqrt accepts -0 and preserves its sign, but rejects negative numbers. Log/log10
@@ -1661,10 +1870,16 @@ usage, cost, ownership, and validation tolerances are normative in
 checked whole-unit constructors and duration arithmetic, flooring whole-unit
 accessors, and an explicitly approximate f64 seconds conversion. Clock ticks have
 an unspecified epoch and may only be compared within the same clock domain.
-Equal readings succeed; backwards elapsed inputs fail INVALID/zero. Duration
-construction/addition overflow and negative duration subtraction fail OVERFLOW/zero.
-Clock readings fail with zero ticks; only IO_ERROR carries a native errno. Units
-do not promise clock resolution, suspend behavior, wall-clock meaning, or CPU time.
+In 0.2.0, `monotonic_now()` returns `result<Instant>`; `elapsed`,
+`Duration.from_milliseconds`, `Duration.from_seconds`, `checked_add` and
+`checked_sub` return `result<Duration>`. `InstantResult` and `DurationResult` are
+removed. The three unit accessors keep their scalar signatures. Zero ticks and
+zero durations are valid successes; equal readings succeed and backwards elapsed
+inputs fail INVALID. Duration construction/addition overflow and negative
+subtraction fail OVERFLOW before arithmetic. Failure has no readable dummy value.
+Clock failures carry category codes and native errno on IO_ERROR (EIO fallback);
+all other clock/duration errors have OS code zero. Units do not promise clock
+resolution, suspend behavior, wall-clock meaning, or CPU time.
 
 The JIT accepts an optional copied clock descriptor with borrowed userdata for a
 synchronous invocation. Null explicitly selects the OS clock. Invalid descriptors
@@ -1677,16 +1892,24 @@ provider. No wall clock, sleep, or timer API is introduced.
 `@random` provides a value-state `SplitMix64` with explicit u64 seed, version 1,
 `next_u64`, unbiased half-open `below(bound)` using rejection, and an exact
 53-bit `[0,1)` `unit_f64` mapping. All seeds, including zero, are valid; copied
-states advance independently. Bound zero fails INVALID/0 without consuming state;
+states advance independently. In 0.2.0, `below` returns
+`result<u64>` and removes `random.U64Result`. Bound zero returns
+`error("random bound must be greater than zero")` without consuming state;
 bound one consumes one word. Rejection imposes no retry cap or small fixed draw budget.
 There is no global generator, implicit entropy, or cryptographic guarantee.
 The fixed-increment SplitMix64-v1 transition and sampling mappings are a versioned
 reproducibility contract. One private native transition supplies the wrapping and
 bit operations; general source overflow/bitwise rules remain unchanged.
 
-Both modules use ordinary source types/functions, no generics or per-operation
-allocation. Clock invocation/host scope binding has one explicit native context
-allocation; userdata remains host-owned. All 13 public functions/methods, error
+Both modules use ordinary source functions and the checked result mechanism,
+with no per-operation allocation. Results, error fields and forwarding use typed
+GloinIR operations; clock reads retain their checked native ABI boundary.
+Extract a checked ordinary instant before a loop, or an ordinary duration before
+a method call: result proofs do not survive loops, and method receiver references
+through result payloads are currently forbidden, including const receivers.
+The guide records all changed signatures and exact static error messages. Clock
+invocation/host scope binding has one explicit native context allocation;
+userdata remains host-owned. All 13 public functions/methods, error
 payloads, units, ownership, costs, deterministic vectors, embedding contracts,
 and acceptance cases are specified in [the time/random guide](https://github.com/kubabialy/gloinc/blob/master/docs/time-random.md).
 
@@ -1725,7 +1948,7 @@ def main() -> i32 {
     
     def mut y: i32 = 5;
     y = 6;
-    // y is now 6. Printing an i32 requires std.to_string(&memory, y).
+    // y is now 6. Check std.to_string(&memory, y), then print its string payload.
     return 0;
 }
 ```
@@ -1760,19 +1983,27 @@ import "@std";
 import "@arena";
 
 def main() -> i32 {
-    std.println("Hello World");           // Print with newline
-    std.print("Enter integer: ");        // Print without newline
-
     def mut memory: arena.GeneralArena = arena.GeneralArena.create();
     defer memory.free();
-    def line: std.InputResult = std.input(&memory, 128);
-    if line.status == std.END { return 0; }
-    if line.status != std.OK { return 1; }
-    def number: std.IntResult = std.to_int(line.value);
-    if number.status != std.OK { return 2; }
-    def text: string = std.to_string(&memory, number.value);
-    std.println(text);
-    
+    std.print("number: ");
+    def input: result<std.InputLine> = std.input(&memory, 128);
+    if input.erroneous {
+        std.println(input.error.message);
+        return 1;
+    }
+    def line: std.InputLine = input.value;
+    if line.end { return 0; }
+    def number: result<i32> = std.parse_i32(line.value);
+    if number.erroneous {
+        std.println(number.error.message);
+        return 2;
+    }
+    def text: result<string> = std.to_string(&memory, number.value);
+    if text.erroneous {
+        std.println(text.error.message);
+        return 3;
+    }
+    std.println(text.value);
     return 0;
 }
 ```
@@ -1869,7 +2100,9 @@ def main() -> i32 {
     def mut memory: arena.GeneralArena = arena.GeneralArena.create();
     defer memory.free();
     def sqrt_val: i32 = math.sqrt(16);
-    std.println(std.to_string(&memory, sqrt_val));
+    def text: result<string> = std.to_string(&memory, sqrt_val);
+    if text.erroneous { return 1; }
+    std.println(text.value);
     return 0;
 }
 ```
@@ -2384,7 +2617,9 @@ def main() -> i32 {
     def mut memory: arena.GeneralArena = arena.GeneralArena.create();
     defer memory.free();
     def sum: i32 = add(10, 20);
-    std.println(std.to_string(&memory, sum));
+    def text: result<string> = std.to_string(&memory, sum);
+    if text.erroneous { return 1; }
+    std.println(text.value);
     greet("Developer");
     return 0;
 }
@@ -2417,14 +2652,18 @@ def main() -> i32 {
     // While loop
     def mut counter: i32 = 0;
     while counter < 3 {
-        std.println(std.to_string(&memory, counter));
+        def text: result<string> = std.to_string(&memory, counter);
+        if text.erroneous { return 1; }
+        std.println(text.value);
         counter = counter + 1;
     }
     
     // For loop
     for def mut i: i32 = 0; i < 5; i = i + 1 {
         std.print("Iteration: ");
-        std.println(std.to_string(&memory, i));
+        def text: result<string> = std.to_string(&memory, i);
+        if text.erroneous { return 1; }
+        std.println(text.value);
     }
     
     return 0;

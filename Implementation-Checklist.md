@@ -2,7 +2,7 @@
 
 This is the implementation backlog for [SPEC.md](https://github.com/kubabialy/gloinc/wiki/Language-Spec), based on the architecture audit of `mlir` at `8e25383` on 2026-09-07. Numbered items normally proceed in order; SPEC-035a fixed arrays was completed ahead of generics. Each item has a stable ID so we can discuss, implement, and verify it separately.
 
-**Development progress: SPEC-031 through SPEC-033a are complete.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-035a fixed arrays, nullable pointer offsets, and opt-in native `-O2` are included in 0.0.3; generics are available only in the unreleased development compiler. Slices and collection types follow generics. Completed items have verification evidence in the completion log.
+**Development progress: SPEC-031 through SPEC-033a are complete.** SPEC-001 through SPEC-030, SPEC-030a through SPEC-030h, SPEC-045, and SPEC-046 are complete in [Gloin 0.0.1](https://github.com/kubabialy/gloinc/releases/tag/v0.0.1). SPEC-013b remains deferred. The pre-generics library expansion is verified; see the [standard-library roadmap](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library-roadmap.md). SPEC-035a fixed arrays, nullable pointer offsets, and opt-in native `-O2` are included in 0.0.3; generics, slices and both vector forms shipped in 0.0.4. Later releases are summarized below. Completed items have verification evidence in the completion log.
 
 [Gloin 0.0.2](https://github.com/kubabialy/gloinc/releases/tag/v0.0.2) keeps that feature boundary and makes native executable output the default CLI mode. The 0.0.1 release and its JIT-default interface remain available. See the 0.0.2 evidence at the end of this checklist.
 
@@ -12,9 +12,36 @@ The first milestone is a reproducible build. SPEC-006 selected a scalar JIT core
 
 ## Compiler validation after 0.1.0
 
+The release profiles above retain the early implementation history. Explicit
+generics, slices and both vector forms shipped in 0.0.4. Built-in results,
+expanded I/O/process/networking support and Linux shipped in 0.1.0.
+Switch/match, error codes, the public result migration and compiler fixes are
+included in 0.2.0. See the [release validation](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/release-0.2.0.md)
+for final gates; earlier per-feature counts below are historical measurements.
+
 [PERF-001–009](Compiler-Validation-Log) record completed compiler validation and
-performance fixes in the unreleased 0.2.0 development tree. Their scope and
+performance fixes in 0.2.0. Their scope and
 measurement limits are separate from the language feature checklist below.
+
+## Gloin 0.2.0 release verification — 2026-10-19
+
+Revision [`a1ec915`](https://github.com/kubabialy/gloinc/commit/a1ec915e0eff0f9a163afa62aa1e1c59375da32f)
+passes hosted macOS ARM64 and Ubuntu 24.04 x86_64 CI in
+[run 39245281287](https://github.com/kubabialy/gloinc/actions/runs/39245281287). Each platform passes **1,078/1,078 core tests**,
+**552/552 installed** and **552/552 relocated package tests**. macOS also passes
+**1,078/1,078 ASan/UBSan core tests**. Both serial and parallel full-suite reports
+contain **1,121/1,125 passes**, exactly the four documented unsupported
+async/spawn failures, with no skipped or duplicate cases. Local Ubuntu ARM64
+passes the same core, package and full-suite counts. TLS, HTTP/HTTPS, JSON,
+million-record programs, formatter and documentation checks pass.
+
+The [release](https://github.com/kubabialy/gloinc/releases/tag/v0.2.0) contains
+macOS ARM64 and Linux ARM64/x86_64 archives, checksums and validation evidence.
+Switch/match, diagnostic error codes and the planned public `result<T>` library
+migration are included. Earlier completion entries retain their dated counts
+and validation boundaries; their pending release gates are superseded by this
+record. Endianness, packed structs, maps, enum payloads and concurrency remain
+outside 0.2.0.
 
 ## How to use this checklist
 
@@ -135,6 +162,26 @@ These measurements used Apple Silicon, AppleClang 16, LLVM/MLIR 21.1.6, and CMak
   **Done when:** a three-iteration counter returns 3; `unless false` executes its body; invalid body references/conditions fail; nested loops and early returns work. Neither construct can silently disappear.
   **Verified:** [The unless/for contract](https://github.com/kubabialy/gloinc/wiki/Language-Spec#unless-and-c-style-for-loops-spec-017) defines optional components, header/body scopes, conservative initialization/returns, and function-exit defer semantics. All 15 new tests and 206 focused tests pass, including ten verified external executions. Serial/parallel suites agree on 291/299 passes with the same eight failures. Shared lowering, in-process JIT, and CLI remain SPEC-018 through SPEC-020.
 
+- [x] **SPEC-017a — Implement statement switch and value-producing match.**
+  **Implemented and verified 2026-10-16:**
+  [The switch/match contract](Language-Spec#switch-and-match-spec-017a-development-compiler)
+  defines scoped switch blocks, expression-valued match arms, at least two
+  match arms, exhaustiveness, one subject evaluation and no fallthrough.
+  Result patterns provide immutable success/error bindings; `result<void>`
+  uses `value()`. Constant and enum labels are checked, default must be last,
+  and initialization/result proofs merge across continuing paths.
+  Parsing, generic cloning, semantic analysis, source-typed GloinIR operations
+  and lowering, formatter support, examples and development documentation are
+  implemented. Grouped cases, guards, ranges and block-valued match arms remain
+  outside this implementation.
+  **Verified:** 1,038 macOS core tests passed. After repairing an invalid-input
+  crash involving unsupported function values in nested match arms, the final
+  source passed 168 focused macOS tests, 169 focused Linux ARM64 tests (including
+  formatter checks), and 168 macOS ASan/UBSan tests. Programs agree across JIT
+  and native `-O0`/`-O2`; repository formatting, HTML examples and local guide
+  links pass. The [development record](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/release-0.2.0-draft.md)
+  records the test scope. Release/package validation remains separate.
+
 ## 4. Connect the actual compiler pipeline
 
 - [x] **SPEC-018 — Verify IR and share one lowering pipeline.**
@@ -210,6 +257,15 @@ These measurements used Apple Silicon, AppleClang 16, LLVM/MLIR 21.1.6, and CMak
   **Implemented:** `std.gloin` defines bounded `input(&memory, max_bytes)`, strict decimal `to_int(string)`, and arena-backed `to_string(&memory, i32)`. Public result structs distinguish EOF, malformed text, overflow, I/O failure, line limits, and input allocation failure. Returned strings borrow caller-owned arena storage; formatting allocation traps on failure. GeneralArena byte allocations initialize all requested bytes to zero. Native ABIs use scalar/output-pointer calls, exact JIT validation, isolated symbols, and installed static/shared runtimes and headers. The [guide](https://github.com/kubabialy/gloinc/blob/master/docs/standard-library.md), [interactive example](https://github.com/kubabialy/gloinc/blob/master/examples/standard_library.gloin), and normative examples document ownership and explicit output.
   **Verified:** 24 compiler/API cases and 15 native runtime cases pass. Fresh Release and ASan/UBSan builds each pass **629/629 required checks**; the full Release suite passes **672/676**, retaining only the four SPEC-040/041 failures. Installed and relocated packages each pass **320/320 checks**. The large multi-file compiler lab also passes its independent checks, small-stack workloads, fault injections, and external LLVM execution. See the verification record below.
 
+  **Development update, 2026-10-17:** Std input/parsing/numeric formatting and fallible conversions now use built-in results; all eight status wrappers are removed. Input has successful `InputLine { end, value }`; `to_string` allocation failures are recoverable. Infallible integer widening and rounded integer-to-f64 conversions return scalars. Runtime ABIs and numeric/lifetime contracts are preserved through GloinIR. See the [0.2.0 record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md) for current validation; earlier counts describe historical API versions.
+
+  **Validation, 2026-10-17:** After the std migration, all 1,061 macOS core tests,
+  124 focused Ubuntu ARM64 tests and 76 macOS ASan/UBSan tests pass. Input, numeric
+  APIs and dependent callers retain JIT/native coverage. The development HTML
+  input example passes six scenarios in JIT and native `-O2`; the wiki's updated
+  function/control-flow examples also execute in both modes. See the development
+  record for sanitizer limits and the pending package/release audit.
+
 ### Standard-library expansion before generics
 
 These new tasks extend the completed SPEC-030 without changing its acceptance
@@ -223,17 +279,23 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
   **Implemented:** `strings.gloin` provides 14 documented functions for byte length/access, checked borrowed slices, unsigned comparison/equality, first-match search, ASCII trimming, and fallible arena copies. Dependency-free `status.gloin` preserves existing std status aliases and adds OUT_OF_RANGE. Public algorithms stay in Gloin; four module-private primitives provide guarded descriptor/byte operations and native copying. Every function documents examples, ownership, errors, and time/allocation costs in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/strings.md). The [configuration example](https://github.com/kubabialy/gloinc/blob/master/examples/strings_lab.gloin) exercises independent retention and repeated scratch reuse.
   **Verified:** 18 compiler/API tests and two additional native copy tests pass. Release and ASan/UBSan builds each pass **649/649 required checks**; the full Release suite passes **692/696**, retaining only the four SPEC-040/041 failures. Installed and relocated packages each pass **338/338 checks**. Both guide programs execute verbatim, external LLVM execution passes, and one million configuration parse/copy/reset iterations pass with a 2 MiB stack. See the verification record below.
 
+  **Development update, 2026-10-17:** Byte access now returns `result<u8>`; slicing/copying return `result<string>`. The old byte/string wrappers are removed, checked aliases preserve OUT_OF_RANGE codes, and failure has no readable fallback payload. Callers, guides and tools use checked results through GloinIR. Historical validation above describes the original API; the [0.2.0 record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md) records migration checks.
+
 - [x] **SPEC-030b — String traversal and construction.**
   Add concrete split/line cursors, bounded arena text transformations, and a fixed-capacity StringBuilder with explicit copy-out and aliasing rules.
   **Done when:** tokenization and repeated construction handle empty tokens, line endings, capacity/size failures, and builder reuse without corrupting retained output.
   **Implemented:** `strings.gloin` adds borrowed SplitCursor/LineCursor types, five explicitly bounded transformations, and StringBuilder with shared arena-owned metadata, fixed capacity, allocation-free atomic appends/clear, and independent snapshots. All 16 new public functions/methods document usage, ownership, failure effects, and time/allocation costs in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/text-construction.md). Three guarded module-private primitives supply buffer views/stores/writes using the existing native copy ABI. The [report example](https://github.com/kubabialy/gloinc/blob/master/examples/text_lab.gloin) composes the APIs with scratch reuse and retained output.
   **Verified:** 17 new compiler/API tests pass, including all byte values, independent cursor/replacement oracles, both construction allocation failures, snapshot failure, alias consistency, capacity/size boundaries, private primitive guards, guide programs, and external LLVM execution. Release and ASan/UBSan builds each pass **666/666 required checks**; the full Release suite passes **709/713**, retaining only the four SPEC-040/041 failures. Installed and relocated packages each pass **355/355 checks**. A million composed text-processing iterations pass with a 2 MiB stack. See the verification record below.
 
+  **Development update, 2026-10-17:** Split/builder construction, transformations, snapshots and appends now use built-in results. Valid cursor advancement returns infallible `TextItem { end, value }`; empty items and exhaustion remain distinct. Failed appends preserve bytes/length, copies retain their alias/lifetime contracts, and former string status wrappers are removed. New regressions cover handling, private cursor invariants, diagnostic codes, GloinIR and JIT/native execution. Validation passed 1,057 macOS core tests, 132 selected Linux ARM64 tests, and 41 macOS ASan/UBSan checks (project compiler/native runtime instrumentation; generated code uninstrumented, leak detection disabled). Repository formatting, guide programs and HTML links pass. See the [0.2.0 record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md) for current validation.
+
 - [x] **SPEC-030c — Numeric parsing, formatting, and explicit conversions.**
   Add concrete wide-integer, float, and boolean parse/format APIs and a documented checked numeric conversion matrix. Preserve SPEC-030 compatibility and finite-float rules.
   **Done when:** boundary and round-trip tests cover grammar, locale independence, precision/rounding, allocation failure, and explicit integer-to-float conversion in a real program.
   **Implemented:** 29 ordinary `std.gloin` functions add six concrete parsers, eight formatters, and fifteen named checked conversions. Numeric text is locale independent, direct-width float parsing preserves signed zero and subnormals, and recoverable range/precision failures have defined zero payloads. New INEXACT/UNDERFLOW statuses extend stable shared codes. Numeric formatting uses caller-supplied arenas with explicit fixed requests; boolean formatting is static. Narrow private typed primitives share exact validated native ABIs across JIT/external execution. Pinned MIT-licensed fast_float headers supply allocation-free parsing without a build-time download. Every API documents usage, ownership, failures, rounding, and cost in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/numbers.md); [numbers_lab.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/numbers_lab.gloin) computes a streaming mean with bounded scratch reuse.
   **Verified:** All 28 new numeric tests pass (12 compiler/API, 16 independent native runtime). Release and ASan/UBSan each pass **694/694 required checks**; the full Release suite passes **737/741**, retaining only the same four SPEC-040/041 failures. Installed and relocated packages each pass **367/367 checks**, including verbatim guide programs, the example, and external LLVM execution. One million composed numeric iterations pass with a 2 MiB stack. See the verification record below.
+
+  **Development update, 2026-10-17:** Std input/parsing/numeric formatting and fallible conversions now use built-in results; all eight status wrappers are removed. Input has successful `InputLine { end, value }`; `to_string` allocation failures are recoverable. Infallible integer widening and rounded integer-to-f64 conversions return scalars. Runtime ABIs and numeric/lifetime contracts are preserved through GloinIR. See the [0.2.0 record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md) for current validation; earlier counts describe historical API versions.
 
 - [x] **SPEC-030d — Streams and file I/O.**
   Add borrowed standard streams, owned files, explicit open modes, bounded arena reads, counted writes, flush/close, and recoverable errors in `io.gloin`.
@@ -250,13 +312,24 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
 - [x] **SPEC-030f — Concrete numerical utilities.**
   Add typed min/max/clamp/abs, constants, rounding, and common finite floating math functions in `math.gloin`, with explicit domain/range failures.
   **Done when:** geometry and statistics examples pass independent numeric checks, documented tolerances, and boundary/error tests.
-  **Implemented:** [math.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/math.gloin) adds 47 documented concrete functions and four typed pi/tau constants: min/max/clamp for i32/i64/u64/f32/f64, signed/float absolute value, float rounding with ties away from zero, and sqrt/pow/exp/log/log10/sin/cos/tan/atan2/hypot at both float widths. Concrete results preserve finite values and explicit INVALID/OVERFLOW/UNDERFLOW failures with zero payloads. Signed zero, 0**0, subnormals, bounds, and host accuracy are specified. Simple policy remains Gloin; four canonical-module-only native ABIs call width-specific host math while restoring caller errno and floating environment. Every API documents examples, failures, and costs in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/math.md). [math_lab.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/math_lab.gloin) combines streaming coordinates, stable hypot, atan2, Welford statistics, checked conversion/formatting, and bounded scratch reuse. Ordinary unary negation in typed initializers was already supported and now has an explicit regression.
+  **Implemented:** [math.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/math.gloin) adds 47 documented concrete functions and four typed pi/tau constants: min/max/clamp for i32/i64/u64/f32/f64, signed/float absolute value, float rounding with ties away from zero, and sqrt/pow/exp/log/log10/sin/cos/tan/atan2/hypot at both float widths. Development after 0.1.0 replaces the five numeric status structs with built-in `result<T>` for all 37 fallible functions. Distinct static errors preserve the failure categories; failure has no readable numeric payload. Min/max stay scalar. Numeric payloads supply literal context without relaxing success proofs or operand types. Signed zero, 0**0, subnormals, bounds, and host accuracy are specified. Simple policy remains Gloin; four canonical-module-only native ABIs call width-specific host math while restoring caller errno and floating environment. Every API documents examples, failures, and costs in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/math.md). [math_lab.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/math_lab.gloin) combines streaming coordinates, stable hypot, atan2, Welford statistics, checked conversion/formatting, and bounded scratch reuse. Ordinary unary negation in typed initializers was already supported and now has an explicit regression.
   **Verified:** All **24 new tests** pass (12 compiler/API, 12 independent native). Release and ASan/UBSan each pass **770/770 required checks**; the full Release suite passes **813/817**, retaining only the four SPEC-040/041 failures. Installed and relocated packages each pass **408/408 checks**. One million geometry/statistics records pass with a 2 MiB stack. See the verification record below.
+
+**Development result migration, 2026-10-17:** Math and bounded random sampling
+now use built-in results. macOS/LLVM 21.1.6 passed the full 1,042-test core gate;
+Linux ARM64/LLVM 21.1.8 passed 75 focused compiler/library/integration tests.
+The same 75 tests passed under macOS ASan/UBSan, with no sanitizer errors
+(JIT-generated code is not instrumented). Tests cover numeric domains and
+signed zeros, exact error messages, versioned random draws, compile-time
+handling checks, nominal GloinIR results, native -O0/-O2 execution, resource
+cleanup and guide programs. Formatting and local documentation links passed.
+This is development validation; the complete 0.2.0 migration/package audit
+remains pending.
 
 - [x] **SPEC-030g — Monotonic timing and seeded randomness.**
   Add explicit-unit clock/duration APIs in `time.gloin` and a concrete deterministic PRNG in `random.gloin`, including narrowly specified runtime operations where necessary.
   **Done when:** clock tests use controlled inputs, published PRNG vectors reproduce, bounded sampling respects its contract, and a seeded simulation uses the public APIs.
-  **Implemented:** [time.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/time.gloin) provides monotonic readings, explicit nanosecond durations, checked arithmetic, and unit conversions. [random.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/random.gloin) provides versioned SplitMix64 value state, unbiased bounded sampling, and exact 53-bit unit floats, without global state or implicit seeding. All 13 APIs document usage, failure, ownership, and cost in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/time-random.md). Two canonical-module-only native operations support source policy; JIT/native hosts can inject scoped clocks. [simulation_lab.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/simulation_lab.gloin) combines seeded inputs, math, CLI parameters, timing, explicit formatting storage, and checked output.
+  **Implemented:** [time.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/time.gloin) provides monotonic readings, explicit nanosecond durations, checked arithmetic, and unit conversions. [random.gloin](https://github.com/kubabialy/gloinc/blob/master/stdlib/random.gloin) provides versioned SplitMix64 value state, unbiased bounded sampling, and exact 53-bit unit floats, without global state or implicit seeding. Development after 0.1.0 replaces bounded sampling's `random.U64Result` with `result<u64>`; bound-zero errors preserve generator state and the version-1 sequence contract is unchanged. The six fallible timing calls now return `result<Instant>`/`result<Duration>`; both old wrappers are removed. Errors preserve category codes and native clock errno. Zero/equal readings remain valid; bounds, ownership, clock providers and native ABI are unchanged. Results use typed GloinIR operations; the guide records migration and exact diagnostics. All 13 APIs document usage, failure, ownership, and cost in source and the [guide](https://github.com/kubabialy/gloinc/blob/master/docs/time-random.md). Two canonical-module-only native operations support source policy; JIT/native hosts can inject scoped clocks. [simulation_lab.gloin](https://github.com/kubabialy/gloinc/blob/master/examples/simulation_lab.gloin) combines seeded inputs, math, CLI parameters, timing, explicit formatting storage, and checked output.
   **Verified:** All **28 new tests** pass (15 compiler/API, 13 independent native). Release and ASan/UBSan each pass **798/798 required checks**; the full Release suite passes **841/845**, retaining only the four SPEC-040/041 failures. Installed and relocated packages each pass **423/423 checks**. A million-sample simulation with a 2 MiB stack matches an independent integer oracle. See the verification record below for initial Release timeout details and final isolated results.
 
 - [x] **SPEC-030h — Integrated pre-generics library acceptance.**
@@ -270,7 +343,7 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
 - [x] **SPEC-031 — Specify generic type syntax and resolution.**
   Document explicit generic type applications and decide whether arbitrary user-defined generics are in scope. Replace capitalization heuristics with a grammar that handles comparisons and nested type arguments. Leave the `Result` design to SPEC-034.
   **Done when:** nested type applications resolve consistently; generic arity and unknown arguments are diagnosed; ordinary comparisons are not misparsed as type applications. Supported and deferred generic forms are explicit.
-  **Verified in development:** user-defined generic structs and functions use explicit type arguments. The [type-application contract](Language-Spec#generic-type-applications-spec-031-development-compiler) records syntax and identity. Checked resolution diagnoses missing/extra/unknown/private type arguments; nested applications, pointer/array arguments, alias identity, and comparison lookahead have tests. The separate [SPEC-034 `result`/`error` design record](Language-Spec#resultt-and-error-spec-034-proposed-not-implemented) is partial and has no implementation.
+  **Verified in development:** user-defined generic structs and functions use explicit type arguments. The [type-application contract](Language-Spec#generic-type-applications-spec-031-development-compiler) records syntax and identity. Checked resolution diagnoses missing/extra/unknown/private type arguments; nested applications, pointer/array arguments, alias identity, and comparison lookahead have tests. Built-in results and errors are implemented separately under [SPEC-034](Language-Spec#resultt-and-error-spec-034-implemented).
 
 - [x] **SPEC-032 — Complete supported generic struct specialization.**
   Implement type substitution through fields, pointers, nested applications, recursive references, and applicable methods. Cache specializations with stable identities. If user-defined generic structs are deferred by SPEC-031, reject them explicitly and retain their implementation work as deferred.
@@ -288,7 +361,83 @@ SPEC.md before implementing it; the roadmap does not declare new features suppor
 - [ ] **SPEC-034 — Specify and implement enums, `result`, and `error`.**
   Define enum declarations, payloads, construction, inspection, layout, and exhaustiveness/access rules. Complete the selected built-in `result`/`error` design, including representation, precise handling analysis, library API, and concurrency interaction. No earlier concurrency example fixes those choices.
   **Done when:** the selected error-value design has executable payload and handling tests; invalid operations follow documented behavior; codegen assumes no unchosen representation. Review the standard-library guides and repository examples that handle fallible calls, and update them to the implemented `result` API where applicable. Document any existing result structs that remain and verify the revised examples with the compiler. Do not mark this task complete while examples teach obsolete error handling.
-  **Design record only:** [The proposed `result<T>` and `error` contract](Language-Spec#resultt-and-error-spec-034-proposed-not-implemented) chooses reserved built-in types, exclusive success/failure outcomes, implicit wrapping in declared result-returning functions, explicit forwarding, checked outcome access, mandatory handling, and literal-message errors. `result<void>` is allowed; `result<error>` is rejected. Grammar, precise handling analysis, error representation, diagnostics, library migration, and concurrency integration remain undecided. No part of this record counts as compiler support or completion of SPEC-034.
+  **Implemented language core:** [The result/error contract](Language-Spec#resultt-and-error-spec-034-implemented) defines reserved types, exclusive variants, implicit return wrapping, explicit forwarding, proof-checked payload access, mandatory handling, and static messages. Development adds exhaustive result matching and read-only i32 `code`/`os_error` fields with a three-argument constructor. Copying/forwarding preserves diagnostics; zero codes mean unspecified, not success. No debug-context payload yet. The planned public status-wrapper migration is complete in development: math/random, filesystem, file/stream I/O, process-context queries, strings, std input/numeric text/conversion, and time APIs use built-in results where fallible. Ordinary outcome records and native/internal status codes remain. Release validation is recorded above and with the release assets; enum payloads, debug metadata and concurrency interaction retain their separate scope.
+  **Diagnostic migration, 2026-10-17:** `fs.mkdir`, `fs.remove_file`,
+  `fs.rename_replace` and directory close now return `result<void>`; `FsResult`
+  is removed. Built-in errors preserve library categories and native errno via
+  `code`/`os_error`. Partial I/O progress stays in explicit I/O state. Callers,
+  tools, cleanup helpers, examples, Markdown and development HTML are updated.
+  The error representation uses nominal GloinIR types and dedicated operations
+  through the source-type boundary. macOS/LLVM 21.1.6 passed **1,047 core tests**;
+  Linux ARM64/LLVM 21.1.8 passed **119 focused tests**, including rebuilt
+  formatter/documentation tooling. macOS ASan/UBSan passed **16 focused tests**
+  with no reports (generated Gloin machine code is not instrumented). The
+  checks cover exact errno, pre-mutation validation, alias close state, error
+  copies/forwarding/matching, constructor order and typing, immutable fields,
+  malformed IR, and JIT/native execution. Formatting and all seven HTML guides'
+  local links pass. This is development evidence, not a 0.2.0 release audit.
+
+  **Filesystem follow-up, 2026-10-17:** paths return `result<string>`, metadata
+  `result<Metadata>`, opening `result<Directory>`, and iteration
+  `result<DirectoryRead>`. All five old filesystem result structs are removed.
+  A successful directory read has `end: bool` and `name: string`; normal end
+  succeeds with a static empty name and no allocation. A failed name copy can
+  consume an entry, and retry cannot recover it. Metadata failures expose no
+  dummy kind/size; missing paths retain NOT_FOUND and native errno. Existing
+  symlink/workspace/replacement helpers now preserve codes alongside messages.
+  Callers, tools, examples and Markdown/development HTML use the new signatures.
+  This uses existing typed GloinIR result operations and the native ABI boundary.
+  macOS/LLVM 21.1.6 covered **1,050 core tests**: 1,048 passed in the full run;
+  an incorrect ENOTDIR test expectation and changed formatter diagnostic were
+  corrected, and both failed cases passed on targeted rerun. Linux ARM64/LLVM
+  21.1.8 passed **43 focused tests**; macOS ASan/UBSan passed **11 filesystem
+  tests** with no reports (generated code is not instrumented). Tests cover
+  exact errno, empty/repeated end, retained names, allocation failure before
+  opening and after consuming an entry, handling/proof rejection and JIT/native
+  execution. The HTML walker runs in JIT/native `-O2`; formatting and all seven
+  guides' local links pass. Overall CTest discovery now contains **1,097 tests**.
+
+  **I/O and process-context follow-up, 2026-10-17:** all fallible `@io` APIs use
+  built-in results. Open returns `result<File>`, OS diagnostics and process
+  arg/env/cwd return `result<string>`, and close/flush/transfers return
+  `result<void>`. Six I/O wrappers and process TextResult are removed. Transfers
+  take caller-owned ReadState/ByteReadState/WriteState, reset before validation.
+  Partial bytes/counts survive failure; errors carry categories and native errno,
+  never progress. Line/chunk/direct empty EOF succeeds with end=true; read-all
+  completes at EOF with end=false. Failed opens have no dummy File and deferred
+  cleanup must check close. Existing ownership, native effects and GloinIR/native
+  boundary contracts are retained. Examples, tools, fixtures, Markdown and
+  development HTML are migrated; the spec details progress and EOF semantics.
+  macOS/LLVM 21.1.6 passed **1,053 core tests**, including million-record stress;
+  an initial concurrent validation timeout was followed by a complete passing
+  macOS rerun with unchanged limits after the other jobs finished. Linux
+  ARM64/LLVM 21.1.8 passed **72 selected tests**, including HTTP/TLS/JSON and
+  formatter/checker tools. macOS ASan/UBSan passed **25 focused tests** with no
+  reports (generated Gloin code is not instrumented). Tests verify real partial
+  transfers with injected failure, exact progress/codes, reset, alias invalidation,
+  handling/proofs and JIT/native `-O0`/`-O2`. Formatting, seven HTML guides' local
+  links and the HTML I/O program in JIT/native `-O2` pass. CTest now discovers
+  **1,100 tests** overall. This is development validation, not a release audit.
+
+  **Timing follow-up, 2026-10-18:** six fallible `@time` calls now return
+  `result<Instant>` or `result<Duration>`; `InstantResult` and `DurationResult`
+  are removed. Zero/equal readings succeed; overflow and backwards readings
+  retain their category codes, and clock I/O failures preserve native errno.
+  Results use typed GloinIR; native ABI and scoped clock-provider behavior are
+  unchanged. Deadline callers, examples, tests and guides are migrated.
+  macOS/LLVM 21.1.6 passes **1,063 core tests**, Linux ARM64/LLVM 21.1.8 passes
+  **96 focused tests**, and macOS ASan/UBSan passes **32 focused tests**.
+  The tests cover exact arithmetic boundaries, injected clock failures,
+  copies/forwarding, mandatory handling, inactive payload rejection, and
+  JIT/native execution. An obsolete TLS fixture status check was corrected
+  before the complete passing core rerun. Leak detection is disabled;
+  generated Gloin machine code is not instrumented. The HTML timing program
+  passes JIT/native `-O2`, formatting and all seven guides' local links pass,
+  and CTest discovers **1,110 tests**. The
+  [timing guide](https://github.com/kubabialy/gloinc/blob/master/docs/time-random.md)
+  documents signatures, exact diagnostics and current result-payload receiver
+  restrictions. The planned public status-wrapper migration is complete in
+  development; final 0.2.0 package/release validation remains pending.
 
 - [ ] **SPEC-035 — Resolve arrays, indexing, and slicing.**
   Complete the fixed-array subtask, then return to slices after generics. The

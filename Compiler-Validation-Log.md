@@ -2,7 +2,7 @@
 
 PERF-001 through PERF-009 record issues found while validating compiler correctness
 and scaling on larger programs after 0.1.0. All nine items are implemented and
-verified in the development tree. They are part of 0.2.0 and are not yet released.
+verified in 0.2.0.
 These IDs are a record of that investigation, not an ongoing performance roadmap.
 
 The [compiler validation record](https://github.com/kubabialy/gloinc/blob/master/docs/compiler-validation.md)
@@ -10,6 +10,37 @@ contains the dated findings, changes, measurements and limitations. The
 [0.2.0 development record](https://github.com/kubabialy/gloinc/blob/master/docs/release-0.2.0-draft.md)
 defines release scope. Correctness regressions and acceptance fixtures live in
 the compiler repository; timings are observations, not CI speed thresholds.
+
+## Follow-up compiler checks, 2026-10-18–19
+
+These changes extend the completed investigation:
+
+- Constant-stride loop versioning proves complete unsigned input/output groups
+  with an overflow-safe entry predicate and retains the checked fallback.
+- Native object/executable output uses an AoT target machine, preserving host
+  features and Linux PIC while avoiding the JIT's large code model.
+- Adjacent f32/f64 multiply/add finite checks can share the sum check when no
+  observable effect, unsafe read or other failure is crossed. Separate rounding
+  is preserved, including mixed-IR poison/undef handling.
+- Ordered dot reductions can defer finite checks to the loop exit only when GIR
+  proves initialized local storage, safe reads, a private accumulator, termination
+  and no crossed effects or other failures. A runtime range predicate chooses
+  that loop or the checked fallback. Arbitrary borrowed slices and arena/vector
+  buffers do not qualify. No fast math, reassociation or FMA is added.
+
+The [compiler journal](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/compiler-validation.md)
+records unchanged-source measurements, numerical oracles, failed attempts,
+code-size costs and limitations. The [release guide](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/release-0.2.0.md)
+records candidate validation separately from development experiments.
+
+The 2026-10-19 candidate audit passes 1,078 core tests on macOS ARM64 and Ubuntu
+ARM64, 552 installed and 552 relocated package tests on each, and 1,078 macOS
+ASan/UBSan core tests. All four complete-suite reports have 1,121 passes and
+exactly the four documented unsupported async/spawn failures. Hosted macOS ARM64 and
+Ubuntu x86_64 checks passed for `a1ec915` in [run 39245281287](https://github.com/kubabialy/gloinc/actions/runs/39245281287).
+Both hosted platforms pass the same core/package/full-suite counts, and macOS
+passes the complete ASan/UBSan core. Release assets retain the reports and
+archive provenance.
 
 ## Completed items
 
@@ -123,6 +154,15 @@ the compiler repository; timings are observations, not CI speed thresholds.
   bounds fast path and checked fallback. Controlled matrix measurements and
   ordered/non-finite regressions are recorded in the repository validation record. Checked floating-point
   reduction vectorization remains an opportunity; the current loop is scalar.
+  **2026-10-18 follow-up:** GIR now versions unsigned complete-group loops such
+  as a three-byte input/four-byte output encoder, with overflow-safe capacity
+  guards, a checked fallback and SSA joins for tail counters. Same-source
+  encoding time falls 26–28% on the measured M2 workloads; its fast loop has
+  24 instructions/one conditional branch versus 36/five before and 23/one in C.
+  Updated Gloin and C encoding medians differ by about 0.5%, with overlapping
+  sample ranges. Validation passes 1,067 macOS core tests, 107 Linux tests and
+  79 ASan/UBSan tests. See the
+  [measurement and limits](https://github.com/kubabialy/gloinc/blob/master/docs/compiler-validation.md#strided-encoder-loop-versioning--2026-10-18).
 
 - [x] **PERF-008 — Lower exact widening locally; profile interpreter dispatch.**
   Trace `std.i64_from_i32`, which previously called `__std_i64_from_i32` for every
