@@ -1,11 +1,34 @@
 # Gloin Language Spec
 
 This document defines the intended language, including future designs. The
-[versioned 0.2.0 language guide](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/site/0.2.0/index.html) is the published release
+[versioned 0.2.1 language guide](https://github.com/kubabialy/gloinc/blob/v0.2.1/docs/site/0.2.1/index.html) is the published release
 boundary. Earlier [0.0.2](https://github.com/kubabialy/gloinc/blob/v0.0.2/docs/site/0.0.2/index.html)
 and [0.0.1](https://github.com/kubabialy/gloinc/blob/v0.0.1/docs/site/0.0.1/index.html) guides remain available.
 [README.md](https://github.com/kubabialy/gloinc/blob/master/README.md) records measured implementation status;
 [Implementation-Checklist](https://github.com/kubabialy/gloinc/wiki/Implementation-Checklist) tracks implementation and verification.
+
+## Version 0.2.1 release profile
+
+Version 0.2.1 adds `@hashmap` and arena-backed `HashMap<K, V>` with integer,
+boolean and counted-byte string keys, and generic storable values. Existing
+0.2.0 source APIs are unchanged. The compiler and standard modules must be
+updated together; rebuild native objects against the matching runtime.
+
+`create`, `reserve` and `insert` return built-in results. Lookup returns nullable
+borrowed value pointers; maps also provide membership, removal, clear and cursor
+iteration. Copies share the complete map state. Keys and values are shallow
+copies, string keys borrow their bytes, and the arena must outlive every alias.
+Structural mutation invalidates borrowed entry pointers and cursors. Removal
+repairs probe chains in place; removal/reinsertion within capacity does not
+allocate. Growth retains old buffers until arena reset/free.
+
+See the [HashMap contract](https://github.com/kubabialy/gloinc/blob/v0.2.1/docs/hashmaps.md)
+for exact signatures, failure guarantees, lifetimes and costs, and the
+[release guide](https://github.com/kubabialy/gloinc/blob/v0.2.1/docs/release-0.2.1.md)
+for platform requirements and verification. Custom struct and floating-point
+keys, randomized collision protection, map literals/indexing syntax, enum
+payloads and language-level concurrency remain outside this release. Historical
+profiles below retain their original feature boundaries.
 
 ## Version 0.2.0 release profile
 

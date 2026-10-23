@@ -16,12 +16,43 @@ The release profiles above retain the early implementation history. Explicit
 generics, slices and both vector forms shipped in 0.0.4. Built-in results,
 expanded I/O/process/networking support and Linux shipped in 0.1.0.
 Switch/match, error codes, the public result migration and compiler fixes are
-included in 0.2.0. See the [release validation](https://github.com/kubabialy/gloinc/blob/v0.2.0/docs/release-0.2.0.md)
+included in 0.2.0. Arena-backed HashMaps with built-in keys and generic values
+are included in 0.2.1. See the [release validation](https://github.com/kubabialy/gloinc/blob/v0.2.1/docs/release-0.2.1.md)
 for final gates; earlier per-feature counts below are historical measurements.
 
 [PERF-001–009](Compiler-Validation-Log) record completed compiler validation and
 performance fixes in 0.2.0. Their scope and
 measurement limits are separate from the language feature checklist below.
+
+## Gloin 0.2.1 release verification — 2026-10-23
+
+Revision [`e321d07`](https://github.com/kubabialy/gloinc/commit/e321d076656319b7b83a8e845652d49b5636a54f)
+passes hosted macOS ARM64 and Ubuntu 24.04 x86_64 CI in
+[run 39928225121](https://github.com/kubabialy/gloinc/actions/runs/39928225121).
+Both platforms pass **1,090/1,090 core tests**, **564/564 installed** and
+**564/564 relocated package tests**. macOS also passes **1,090/1,090 ASan/UBSan
+core tests** and a fresh compiler-only build. Local Ubuntu ARM64 passes the
+same core, package and full-suite counts. Each final serial and parallel suite
+contains **1,133/1,137 passes**, exactly the four documented unsupported
+async/spawn failures, with no skips or duplicate cases.
+
+The first hosted Linux core run hit a compiler-process timeout; its full-suite
+runs passed that case, and the failed job passed every gate on retry with
+unchanged source. The [release evidence](https://github.com/kubabialy/gloinc/releases/tag/v0.2.1)
+retains initial failures and final reports, identifies archive provenance and
+checksums, and records additional local macOS validation. TLS, HTTP/HTTPS,
+JSON, million-record programs, formatter and documentation checks pass. All
+50 repository examples pass checking; all 26 complete numbered-guide programs
+pass JIT/native O0/native O2 execution, with 78 exit/output checks.
+
+`@hashmap` provides arena-backed maps with integer, boolean and string keys,
+generic storable values, shared aliases, fallible growth, borrowed lookup and
+cursor iteration. Twelve regression cases cover keys, aggregate values,
+allocation rollback, collision-chain repair and a 12,000-operation independent
+reference model. Backward-shift deletion prevents cleanup allocations during
+within-capacity churn. Custom struct keys, randomized collision protection,
+map literal/indexing syntax and language-level concurrency remain outside
+0.2.1. See the [HashMap contract](https://github.com/kubabialy/gloinc/blob/v0.2.1/docs/hashmaps.md).
 
 ## Gloin 0.2.0 release verification — 2026-10-19
 
